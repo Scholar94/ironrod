@@ -1,12 +1,14 @@
 # SEGUN SUCCESS BLOCK AND CEMENT AND IRON RODS
 
-Business management and e-commerce PWA source package.
+The business application is located in **[`segun-success-app/`](segun-success-app/)**.
 
-## Project
-This repository is intended for the SEGUN SUCCESS business suite. The full source package includes the responsive storefront and management interface, Firebase/Firestore foundation, security rules, Google Apps Script upload endpoint, PWA assets, data model and deployment documentation.
+## Quick start
+1. Read [the application README](segun-success-app/README.md).
+2. Follow [the deployment checklist](segun-success-app/docs/DEPLOYMENT.md).
+3. Configure Firebase and Google Apps Script before using live business data.
 
-## Setup
-See the project documentation and configure Firebase before using live business data. Configure the Google Apps Script endpoint separately. Never commit credentials or private keys.
+## Included
+Responsive PWA shell, Firebase/Firestore foundation, sales and inventory registers, accounting controls, internal audit screens, Google Drive upload gateway, security rules and documentation.
 
 ## Important
-This source requires Firebase project configuration and deployment verification. Do not treat financial reports as independently audited accounts; automated checks are internal controls only.
+This is a configurable application foundation, not a verified live production deployment. Automated checks are internal controls, not an independent statutory audit. Do not use financial outputs for statutory reporting until all accounting posting workflows and opening balances have been completed and reconciled.
