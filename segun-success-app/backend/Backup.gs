@@ -84,3 +84,12 @@ function restoreBackupCreateOnly(fileId) {
   Logger.log(JSON.stringify({created:created,skipped:skipped,source:fileId}));
   return {created:created,skipped:skipped};
 }
+
+function restoreBackupPrompt() {
+  assertBackupOwner_();
+  const ui=SpreadsheetApp.getUi();
+  const answer=ui.prompt('Restore SEGUN SUCCESS backup','Paste the private Drive backup file ID. This is create-only and will not overwrite existing documents.',ui.ButtonSet.OK_CANCEL);
+  if(answer.getSelectedButton()!==ui.Button.OK) return;
+  const result=restoreBackupCreateOnly(answer.getResponseText().trim());
+  ui.alert('Restore finished. Created: '+result.created+'; skipped: '+result.skipped+'. Reconcile balances before reopening the system.');
+}
