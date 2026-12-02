@@ -18,7 +18,7 @@ test('customer receipt and supplier payment use opposite control accounts',()=>{
  assert.equal(L.buildPayment({amount:100,direction:'received'}).lines[1].accountCode,'1100');
  assert.equal(L.buildPayment({amount:100,direction:'paid'}).lines[0].accountCode,'2000');
 });
-test('refunds reverse revenue, VAT and COGS',()=>{
+test('bank transfer and POS settlement methods use the bank account',()=>{\n const transfer=L.buildSale({total:100,subtotal:100,paidAmount:100,paymentMethod:'bank_transfer'});\n const pos=L.buildSale({total:100,subtotal:100,paidAmount:100,paymentMethod:'POS'});\n assert.equal(transfer.lines[0].accountCode,'1010');assert.equal(pos.lines[0].accountCode,'1010');\n});\ntest('refunds reverse revenue, VAT and COGS',()=>{
  const j=L.buildRefund({total:115,subtotal:100,taxAmount:15,costOfGoodsReversed:60});
  assert.equal(j.totalDebit,j.totalCredit);
 });
