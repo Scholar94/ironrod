@@ -182,14 +182,18 @@ exports.importBankStatementLines=onCall({region:REGION},async request=>{
  if(!bankAccountId||!Array.isArray(lines)||!lines.length||lines.length>2000)fail('invalid-argument','Select a bank account and provide 1–2,000 statement rows.');
  const account=await db.doc('bank_accounts/'+bankAccountId).get();
  if(!account.exists||account.get('active')===false||!account.get('ledgerAccountCode'))fail('failed-precondition','Bank account is missing, inactive or has no linked ledger account.');
+ const bankLedgerAccount=await db.doc('chart_of_accounts/'+account.get('ledgerAccountCode')).get();
+ if(!bankLedgerAccount.exists||bankLedgerAccount.get('type')!=='asset'||bankLedgerAccount.get('active')===false)fail('failed-precondition','Bank account must be linked to an active asset ledger account.');
  let created=0,duplicates=0;
  for(let offset=0;offset<lines.length;offset+=400){
   const batch=db.batch();
+  const seenInBatch=new Set();
   for(const row of lines.slice(offset,offset+400)){
    const dt=new Date(row.date),amount=Number(row.amount);
    if(!Number.isFinite(dt.getTime())||!Number.isFinite(amount)||amount===0)fail('invalid-argument','Every statement row requires a valid date and non-zero signed amount.');
    const reference=String(row.reference||'').trim().slice(0,120),description=String(row.description||'').trim().slice(0,300);
    const key=crypto.createHash('sha256').update([bankAccountId,dt.toISOString().slice(0,10),amount.toFixed(2),reference,description].join('|')).digest('hex');
+   if(seenInBatch.has(key)){duplicates++;continue;}seenInBatch.add(key);
    const ref=db.doc('bank_statement_lines/'+key);
    const old=await ref.get();
    if(old.exists){duplicates++;continue;}
@@ -227,7 +231,7 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
   const ref=String(row.reference||'').toLowerCase();
   const exact=ref?candidates.filter(b=>b.reference.toLowerCase()===ref):[];
   const chosen=exact.length===1?exact[0]:(exact.length===0&&candidates.length===1?candidates[0]:null);
-  if(chosen){used.add(chosen.journalId+':'+chosen.lineIndex);matched.push({statementLineId:doc.id,journalId:chosen.journalId,amount:row.amount,statementDate:dt.toISOString(),ledgerDate:chosen.date.toISOString()});}
+  if(chosen){used.add(chosen.journalId+':'+chosen.lineIndex);matched.push({statementLineId:doc.id,journalId:chosen.journalId,lineIndex:chosen.lineIndex,amount:row.amount,statementDate:dt.toISOString(),ledgerDate:chosen.date.toISOString()});}
   else unmatchedStatement.push({statementLineId:doc.id,amount:row.amount,date:dt.toISOString(),reason:candidates.length?'ambiguous_candidates':'no_unique_match'});
  }
  books.forEach(b=>{if(!used.has(b.journalId+':'+b.lineIndex))unmatchedBooks.push({journalId:b.journalId,amount:b.amount,date:b.date.toISOString(),memo:b.memo});});
@@ -235,7 +239,7 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
  const ledgerNet=Number(books.reduce((s,b)=>s+b.amount,0).toFixed(2));
  const reportRef=db.collection('bank_reconciliations').doc();
  const batch=db.batch();
-  matched.forEach(m=>batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'matched',matchedJournalId:m.journalId,reconciliationId:reportRef.id,matchedAt:FieldValue.serverTimestamp()}));
+  matched.forEach(m=>{batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'matched',matchedJournalId:m.journalId,reconciliationId:reportRef.id,matchedAt:FieldValue.serverTimestamp()});batch.create(db.doc('bank_match_index/'+m.journalId+'_'+m.lineIndex),{journalId:m.journalId,lineIndex:m.lineIndex,statementLineId:m.statementLineId,bankAccountId,reconciliationId:reportRef.id,matchedBy:'automatic',createdAt:FieldValue.serverTimestamp()});});
   unmatchedStatement.forEach(m=>batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'unmatched',reconciliationId:reportRef.id}));
  await batch.commit();
  return {success:true,reconciliationId:reportRef.id,matchedCount:matched.length,unmatchedStatementCount:unmatchedStatement.length,unmatchedBookCount:unmatchedBooks.length,statementNet,ledgerNet,status:'review_required'};
@@ -244,7 +248,7 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
 exports.closeAccountingPeriod=onCall({region:REGION},async request=>{
  const who=await actor(request,['owner','manager']);
  const {period}=request.data||{};
- if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(period||'')))fail('invalid-argument','Period must use YYYY-MM.');
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(period||'')))fail('invalid-argument','Period must use YYYY-MM.');
  const periodRef=db.doc('accounting_periods/'+period);
  await db.runTransaction(async tx=>{
   const p=await tx.get(periodRef);
@@ -275,7 +279,7 @@ exports.closeAccountingPeriod=onCall({region:REGION},async request=>{
 exports.reopenAccountingPeriod=onCall({region:REGION},async request=>{
  const who=await actor(request,['owner']);
  const {period,reason}=request.data||{};
- if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(period||''))||String(reason||'').trim().length<10)fail('invalid-argument','Provide a YYYY-MM period and a reason of at least 10 characters.');
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(period||''))||String(reason||'').trim().length<10)fail('invalid-argument','Provide a YYYY-MM period and a reason of at least 10 characters.');
  const ref=db.doc('accounting_periods/'+period),snap=await ref.get();
  if(!snap.exists||snap.get('status')!=='closed')fail('failed-precondition','Only a closed period can be reopened.');
  await ref.set({status:'open',reopenedBy:who.uid,reopenedAt:FieldValue.serverTimestamp(),reopenReason:String(reason).trim()},{merge:true});
