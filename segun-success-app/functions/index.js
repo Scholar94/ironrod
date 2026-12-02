@@ -104,6 +104,22 @@ exports.initialiseAccounting=onCall({region:REGION},async request=>{
  return {success:true,accounts:L.DEFAULT_ACCOUNTS.length,currency:'NGN'};
 });
 
+exports.createChartAccount=onCall({region:REGION},async request=>{
+ const who=await actor(request,['owner']);
+ const {code,name,type,normalBalance}=request.data||{};
+ const allowed=['asset','liability','equity','income','contra_income','expense'];
+ const expected={asset:'debit',expense:'debit',contra_income:'debit',liability:'credit',equity:'credit',income:'credit'};
+ const accountCode=String(code||'').trim(),accountName=String(name||'').trim();
+ if(!/^[0-9A-Z_-]{4,16}$/.test(accountCode)||accountName.length<2||accountName.length>100||!allowed.includes(type)||normalBalance!==expected[type])fail('invalid-argument','Provide a unique 4–16 character account code, account name, account type and its correct normal balance.');
+ const ref=db.doc('chart_of_accounts/'+accountCode);
+ await db.runTransaction(async tx=>{
+  const old=await tx.get(ref);
+  if(old.exists)fail('already-exists','That chart-of-accounts code already exists.');
+  tx.create(ref,{code:accountCode,name:accountName,type,normalBalance,active:true,systemAccount:false,createdBy:who.uid,createdAt:FieldValue.serverTimestamp()});
+ });
+ return {success:true,code:accountCode,name:accountName,type,normalBalance};
+});
+
 exports.createOpeningBalanceJournal=onCall({region:REGION},async request=>{
  const who=await actor(request);
  const {date,lines,memo}=request.data||{};
