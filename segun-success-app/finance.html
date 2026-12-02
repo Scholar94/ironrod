@@ -41,7 +41,17 @@
    <p id="init-result" class="muted"></p>
   </section>
   <section class="panel">
-   <h2>2. Chart of accounts</h2>
+   <h2>2. Post an approved transaction to the ledger</h2>
+   <p class="muted">Use this for existing approved/completed source records. It validates the transaction amounts and account mappings before changing its status to Posted. Do not post a transaction that has already been included in another receipt or payment.</p>
+   <form id="post-source-form" class="grid">
+    <label>Source collection<select name="collection"><option>sales</option><option>purchases</option><option>expenses</option><option>payments</option><option>refunds</option><option>stock_movements</option><option>production_records</option></select></label>
+    <label>Transaction document ID<input name="id" required></label>
+    <button class="primary">Validate and post transaction</button>
+   </form>
+   <p id="post-source-result" class="muted"></p>
+  </section>
+  <section class="panel">
+   <h2>3. Chart of accounts</h2>
    <p class="muted">Create separate ledger accounts for each bank account and any additional business income or expense categories. Use a unique code for each bank account so reconciliation never mixes two banks.</p>
    <form id="chart-form" class="grid">
     <label>Account code<input name="code" minlength="4" maxlength="16" pattern="[0-9A-Z_-]{4,16}" placeholder="1011" required></label>
@@ -53,7 +63,7 @@
    <div id="chart-list"></div>
   </section>
   <section class="panel">
-   <h2>3. Financial statements</h2>
+   <h2>4. Financial statements</h2>
    <form id="reports-form" class="grid">
     <label>Period start<input type="date" name="startDate" required></label>
     <label>Period end<input type="date" name="endDate" required></label>
@@ -62,7 +72,7 @@
    <div id="report-output"></div>
   </section>
   <section class="panel">
-   <h2>4. Opening balances</h2>
+   <h2>5. Opening balances</h2>
    <p class="muted">Enter balanced journal lines as JSON. Debits must equal credits. Use the account codes shown in the chart of accounts.</p>
    <form id="opening-form">
     <label>Opening date<input type="date" name="date" required></label>
@@ -76,7 +86,7 @@
    <p class="muted" id="opening-result"></p>
   </section>
   <section class="panel">
-   <h2>5. Bank accounts</h2>
+   <h2>6. Bank accounts</h2>
    <form id="bank-form" class="grid">
     <label>Bank name<input name="bankName" required></label>
     <label>Account name<input name="accountName" required></label>
@@ -88,7 +98,7 @@
    <div id="bank-list"></div>
   </section>
   <section class="panel">
-   <h2>6. Import bank statement (CSV)</h2>
+   <h2>7. Import bank statement (CSV)</h2>
    <p class="muted">CSV headers should include date and amount, or date with debit and credit columns. Optional headers: reference and description. Positive amounts are deposits; negative amounts are withdrawals.</p>
    <form id="import-form" class="grid">
     <label>Bank account<select name="bankAccountId" id="import-bank" required></select></label>
@@ -98,7 +108,7 @@
    <p id="import-result" class="muted"></p>
   </section>
   <section class="panel">
-   <h2>7. Reconcile bank account</h2>
+   <h2>8. Reconcile bank account</h2>
    <form id="reconcile-form" class="grid">
     <label>Bank account<select name="bankAccountId" id="reconcile-bank" required></select></label>
     <label>Statement start<input type="date" name="startDate" required></label>
@@ -110,17 +120,17 @@
    <div id="reconcile-result"></div>
   </section>
   <section class="panel">
-   <h2>8. Recent reconciliation reports</h2>
+   <h2>9. Recent reconciliation reports</h2>
    <button id="refresh-reconciliations" class="quiet">Refresh reports</button>
    <div id="reconciliation-list"></div>
   </section>
   <section class="panel">
-   <h2>9. Recent posted journals</h2>
+   <h2>10. Recent posted journals</h2>
    <button id="refresh-journals" class="quiet">Refresh journal list</button>
    <div id="journal-list"></div>
   </section>
   <section class="panel">
-   <h2>10. Reverse a posted journal</h2>
+   <h2>11. Reverse a posted journal</h2>
    <p class="muted">Reversals create a new opposite journal. The original journal remains unchanged. Use a clear reason and verify the reversal date belongs to an open accounting period.</p>
    <form id="reverse-form" class="grid">
     <label>Original journal ID<input name="journalId" required></label>
@@ -131,7 +141,7 @@
    <p id="reverse-result" class="muted"></p>
   </section>
   <section class="panel">
-   <h2>11. Accounting period controls</h2>
+   <h2>12. Accounting period controls</h2>
    <div class="grid two">
     <form id="close-period-form">
      <label>Close period (YYYY-MM)<input name="period" type="month" required></label>
@@ -146,7 +156,7 @@
    <p id="period-result" class="muted"></p>
   </section>
   <section class="panel">
-   <h2>12. Retry a failed automatic posting</h2>
+   <h2>13. Retry a failed automatic posting</h2>
    <form id="retry-form" class="grid">
     <label>Source collection<select name="collection"><option>sales</option><option>purchases</option><option>expenses</option><option>payments</option><option>refunds</option><option>stock_movements</option><option>production_records</option></select></label>
     <label>Transaction document ID<input name="id" required></label>
