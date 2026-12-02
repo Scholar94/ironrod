@@ -58,8 +58,10 @@ async function postSource(collection,id,data){
   return;
  }
  await db.runTransaction(async tx=>{
-  const [src,journal]=await Promise.all([tx.get(ref),tx.get(journalRef)]);
-  if(!src.exists||src.get('status')!=='Posted'||journal.exists) return;\n  if(periodDoc.exists&&periodDoc.get('status')!=='open') throw new Error('Accounting period '+period+' is not open.');
+  const [src,journal,periodDoc]=await Promise.all([tx.get(ref),tx.get(journalRef),tx.get(db.doc('accounting_periods/'+period))]);
+  if(!src.exists||src.get('status')!=='Posted') return;
+  if(periodDoc.exists&&periodDoc.get('status')!=='open') throw new Error('Accounting period '+period+' is not open.');
+  if(journal.exists){tx.update(ref,{ledgerStatus:'posted',ledgerJournalId:journalRef.id,ledgerPeriod:period,ledgerError:FieldValue.delete(),retryLedger:FieldValue.delete()});return;}
   const current=src.data();
   if(current.ledgerStatus==='posted') return;
   tx.create(journalRef,{
