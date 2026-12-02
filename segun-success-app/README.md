@@ -9,7 +9,7 @@ A mobile-first Progressive Web App for a building-materials business. The applic
 - Product, inventory, POS sales, orders, customer and supplier registers.
 - Purchases, expenses, block-production and delivery registers.
 - Finance Control Centre for chart of accounts, opening balances, trial balance, income statement, balance sheet and cash/bank movement summary.
-- Server-side double-entry posting functions for sales, purchases, expenses, payments, refunds, stock adjustments and production cost transfers.
+- Google Apps Script accounting gateway for double-entry posting, financial statements, bank reconciliation, audit trails and accounting-period controls.
 - Bank statement CSV import, automatic and manual matching, reconciliation reports and accounting period controls.
 - Append-only server-created journals, reversal journals and failed-posting retry.
 - Internal audit checks and management report exports.
@@ -22,7 +22,7 @@ A mobile-first Progressive Web App for a building-materials business. The applic
 
 This is a configurable application foundation, **not a verified live production deployment**. The Firebase project values, owner account, Drive folder and Apps Script URL must be supplied by the business owner. No real business data is included.
 
-The accounting backend and finance console source are now included, but they are not live until Firebase Cloud Functions, Firestore rules and indexes are deployed and the business's existing transaction field names are verified against `docs/ACCOUNTING_AND_BANK_RECONCILIATION.md`. Do not use reports as statutory financial statements until opening balances, source postings and bank reconciliations have been independently reviewed.
+The Apps Script accounting gateway and Finance Control Centre source are included, but the gateway is not live until the business owner creates and deploys the Apps Script Web App, links it to the Firebase Google Cloud project, configures Script Properties and installs the scheduled trigger. Existing transaction field names must be verified against `docs/ACCOUNTING_AND_BANK_RECONCILIATION.md`. Do not use reports as statutory financial statements until opening balances, source postings and bank reconciliations have been independently reviewed.
 
 Automated audit checks are internal control checks, not an independent statutory audit.
 
@@ -51,19 +51,19 @@ The main PWA can use Firebase Authentication and Firestore on the Spark plan. Ho
 7. In Firestore, create `users/{AUTH_UID}` with `displayName`, `email`, `role: "owner"`, and `active: true` using a trusted administrator setup process. Ordinary users must never self-assign the owner role.
 8. Add composite indexes if Firestore reports that a query needs one.
 
-## 2. Accounting and bank reconciliation backend
+## 2. Accounting and bank reconciliation backend (Google Apps Script)
 
-1. Review `docs/ACCOUNTING_AND_BANK_RECONCILIATION.md`, especially the source-document fields and the no-duplicate-payment rule.
-2. If you accept the Firebase Blaze billing requirement, install Node.js 20 and Firebase CLI, then from this folder run:
-   ```bash
-npm install --prefix functions
-firebase login
-firebase deploy --only functions,firestore:rules,firestore:indexes --project YOUR_FIREBASE_PROJECT_ID
-```
-3. Open `finance.html` on the deployed website, enter the Firebase Web App config and sign in as an active owner/manager/accountant.
-4. Initialise the chart of accounts, create a unique ledger account for each bank account, add bank accounts, then test opening balances and each transaction type in a separate test project before using live data.
-5. Import a bank statement CSV and review every unmatched item. The system does not automatically post unexplained balancing adjustments.
-6. The GitHub Pages workflow deploys the static website only. It does not deploy Firebase Cloud Functions or update Firestore rules/indexes.
+The Finance Control Centre now calls the Apps Script gateway in `accounting-apps-script/`. This avoids Firebase Cloud Functions and the mandatory Blaze billing-account requirement for Cloud Functions. Follow the complete runbook in [APPS_SCRIPT_ACCOUNTING_DEPLOYMENT.md](docs/APPS_SCRIPT_ACCOUNTING_DEPLOYMENT.md).
+
+1. Keep Firebase Authentication and Firestore on the existing project.
+2. Create the standalone Apps Script project, copy `accounting-apps-script/Code.gs` and `appsscript.json`, link it to the same Google Cloud project as Firebase, and grant the deploying owner account Firestore data access.
+3. Set Script Properties `FIREBASE_PROJECT_ID` and `FIREBASE_WEB_API_KEY`.
+4. Run `installAccountingTrigger()` once and authorise the script.
+5. Deploy as a Web App executing as the owner, with access set to Anyone. Every accounting action is still authenticated by a Firebase ID token and the gateway checks the caller's active Firestore role.
+6. Paste the deployed `/exec` URL into the Finance Control Centre connection form.
+7. Publish Firestore rules and indexes, initialise the chart, configure bank mappings, then test every posting type and reconciliation workflow in a separate test project before live use.
+
+The legacy `functions/` folder is retained as source/reference material; it is no longer the Finance Control Centre's runtime dependency. GitHub Pages still deploys only the static website and does not deploy Apps Script. Apps Script quotas and Firestore Spark quotas apply; no unlimited or guaranteed zero-cost service is implied.
 
 ## 3. Google Drive uploads without Google sign-in for staff/customers
 
