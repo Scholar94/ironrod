@@ -44,10 +44,17 @@ jobs:
         run: node --input-type=module --check < segun-success-app/src/finance.js
       - name: Run static smoke tests
         run: node segun-success-app/tests/smoke.mjs
+      - name: Stage static Pages site without backend dependencies
+        run: |
+          mkdir -p _site
+          cp index.html _site/
+          cp -R segun-success-app _site/
+          rm -rf _site/segun-success-app/functions/node_modules
+          rm -f _site/segun-success-app/functions/package-lock.json
       - name: Prepare Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
   deploy:
     environment:
       name: github-pages
