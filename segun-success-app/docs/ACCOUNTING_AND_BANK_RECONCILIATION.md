@@ -48,28 +48,29 @@ All automatic posting triggers require the source record to be saved with `statu
 ### Sales (`sales/{id}`)
 - `status`: `Posted`
 - `date`, `subtotal`, `taxAmount`, `total`
-- `paidAmount` and `paymentMethod` (`cash`, `bank`, `bank_transfer`, `bank transfer`, `bank-transfer`, `transfer`, `pos`, `card`, `online`, `cheque` or `mobile_money`)
+- `paidAmount`, `costOfGoodsSold` (or `cogs`; supply an explicit zero for non-inventory sales), and `paymentMethod` whenever `paidAmount` is above zero (`cash`, `bank`, `bank_transfer`, `bank transfer`, `bank-transfer`, `transfer`, `pos`, `card`, `online`, `cheque` or `mobile_money`)
 - `costOfGoodsSold` and optional `inventoryAccountCode` (defaults to `1200`; use `1210` for finished goods when appropriate)
 - optional `invoiceNumber`, `createdBy` and `description`
 
 ### Purchases (`purchases/{id}`)
 - `status`, `date`, `subtotal`, `taxAmount`, `total`
-- `paidAmount`, `paymentMethod` and optional `inventoryAccountCode` (defaults to `1200`)
+- `paidAmount`, `paymentMethod` whenever `paidAmount` is above zero, and optional `inventoryAccountCode` (defaults to `1200`)
 
 ### Expenses (`expenses/{id}`)
 - `status`, `date`, `subtotal`, `taxAmount`, `total`
-- `paidAmount` (defaults to zero, so an expense is treated as unpaid unless the amount paid is explicitly supplied), `paymentMethod` and optional `expenseAccountCode` (must point to an active account of type `expense`; defaults to `6000`)
+- `paidAmount` (defaults to zero, so an expense is treated as unpaid unless the amount paid is explicitly supplied), `paymentMethod` whenever the paid amount is above zero, and optional `expenseAccountCode` (must point to an active account of type `expense`; defaults to `6000`)
 
 ### Additional receipts and payments (`payments/{id}`)
 - `status`, `date`, `amount`, `direction` and `paymentMethod`
+- `paymentMethod` is required for every payment. Supported settlement values include cash, bank, bank transfer, POS/card, online, cheque and mobile money.
 - `direction` values: `received`, `receipt`, `customer_receipt`, `in`, `paid`, `payment`, `supplier_payment` or `out`
 - optional `counterAccountCode` to settle a specific receivable, payable or other approved ledger account.
 
 **Avoid duplicate receipts:** `paidAmount` on a sale, purchase or expense already posts the initial payment portion. Create a separate `payments` record only for a later receipt/settlement that is not already included in that `paidAmount`.
 
 ### Refunds (`refunds/{id}`)
-- `status`, `date`, `subtotal`, `taxAmount`, `total`, `refundMethod`
-- optional `costOfGoodsReversed` and `inventoryAccountCode`
+- `status`, `date`, `subtotal`, `taxAmount`, `total`, `refundMethod` and `costOfGoodsReversed` (or `cogsReversal`; supply explicit zero for a non-inventory refund)
+- optional `inventoryAccountCode`
 
 ### Stock adjustments (`stock_movements/{id}`)
 - `status`, `date`, `valuation` and `movementType`
@@ -114,7 +115,7 @@ The `firebase.json` file is in this folder.
 ## Important controls and limitations
 
 - Journals are append-only from the browser. Corrections should use a reversal and a new corrected source transaction.
-- The posting trigger runs when source records are marked `Posted`. For an existing `Completed`, `Paid`, `Received`, `Approved`, `Refunded`, `Adjusted` or `Produced` record, use the finance console's **Validate and post transaction** action; the callable accepts only the approved statuses for that collection and validates the journal before changing the source record to `Posted`. If a source record is missing required fields or accounts, it is marked with a posting error; it is not silently omitted.
+- A cash or bank movement is never guessed: payment method is required whenever money is received or paid. The posting trigger runs when source records are marked `Posted`. For an existing `Completed`, `Paid`, `Received`, `Approved`, `Refunded`, `Adjusted` or `Produced` record, use the finance console's **Validate and post transaction** action; the callable accepts only the approved statuses for that collection and validates the journal before changing the source record to `Posted`. If a source record is missing required fields or accounts, it is marked with a posting error; it is not silently omitted.
 - The accounting functions use the explicit fields listed above. If the existing POS/purchase/expense screens store different field names or use a different status label, map those fields before enabling live posting. Do not assume the current records are compatible without checking them.
 - The trial balance is cumulative through the report end date. The income statement is for the selected period. The balance sheet is cumulative through the end date and includes accumulated earnings. The cash/bank figure is a movement summary, not a full indirect cash-flow statement.
 - Bank reconciliation status is `review_required` until an accountant has reviewed the outstanding items. No automatic write-off or unexplained balancing adjustment is created.
