@@ -266,7 +266,7 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
    matched.push({statementLineId:doc.id,journalId:chosen.journalId,lineIndex:chosen.lineIndex,amount:row.amount,statementDate:dt.toISOString(),ledgerDate:chosen.date.toISOString()});
   }else unmatchedStatement.push({statementLineId:doc.id,amount:row.amount,date:dt.toISOString(),reason:candidates.length?'ambiguous_candidates':'no_unique_match'});
  }
- books.forEach(x=>{if(!used.has(x.journalId+':'+x.lineIndex))unmatchedBooks.push({journalId:x.journalId,lineIndex:x.lineIndex,amount:x.amount,date:x.date.toISOString(),memo:x.memo});});
+ books.forEach(x=>{if(x.date>=start&&x.date<=end&&!used.has(x.journalId+':'+x.lineIndex))unmatchedBooks.push({journalId:x.journalId,lineIndex:x.lineIndex,amount:x.amount,date:x.date.toISOString(),memo:x.memo});});
  const statementNet=Number(rows.reduce((sum,d)=>sum+d.get('amount'),0).toFixed(2));
  const ledgerNet=Number(unmatchedBooks.reduce((sum,x)=>sum+x.amount,0).toFixed(2));
  const opening=statementOpeningBalance===undefined||statementOpeningBalance===null?null:Number(statementOpeningBalance);
