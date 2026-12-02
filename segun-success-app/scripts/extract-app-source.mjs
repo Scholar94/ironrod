@@ -1,0 +1,11 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+const here = path.dirname(fileURLToPath(import.meta.url));
+const encoded = (await readFile(path.join(here, '../src/app-source.gz.b64'), 'utf8')).trim();
+const compressed = Buffer.from(encoded, 'base64');
+const { gunzipSync } = await import('node:zlib');
+const source = gunzipSync(compressed);
+const output = path.join(here, '../src/app.full.js');
+await writeFile(output, source);
+console.log('Extracted readable application source to', output);
