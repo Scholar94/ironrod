@@ -75,7 +75,7 @@ function buildExpense(doc) {
   const tax=money(doc.taxAmount??0,'Expense tax');
   const net=money(doc.subtotal??(total-tax),'Expense net');
   if(Math.abs(net+tax-total)>0.01) throw new Error('Expense net plus tax must equal total.');
-  const paid=money(doc.paidAmount??total,'Expense paid amount');
+  const paid=money(doc.paidAmount??0,'Expense paid amount');
   if(paid>total) throw new Error('Expense paid amount cannot exceed total.');
   const code=String(doc.expenseAccountCode||ACCOUNT.OPERATING_EXPENSE);
   const lines=[line(code,net,0,'Business expense')];
