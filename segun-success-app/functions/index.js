@@ -207,7 +207,7 @@ exports.importBankStatementLines=onCall({region:REGION},async request=>{
 
 exports.reconcileBankAccount=onCall({region:REGION},async request=>{
  const who=await actor(request);
- const {bankAccountId,startDate,endDate,statementClosingBalance}=request.data||{};
+ const {bankAccountId,startDate,endDate,statementClosingBalance,statementOpeningBalance}=request.data||{};
  if(!bankAccountId||!startDate||!endDate)fail('invalid-argument','Bank account and statement date range are required.');
  const start=new Date(startDate),end=new Date(endDate+'T23:59:59.999Z');
  if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||start>end)fail('invalid-argument','Invalid statement date range.');
