@@ -220,7 +220,8 @@ exports.importBankStatementLines=onCall({region:REGION},async request=>{
    const dt=new Date(row.date),amount=Number(row.amount);
    if(!Number.isFinite(dt.getTime())||!Number.isFinite(amount)||amount===0)fail('invalid-argument','Every statement row requires a valid date and non-zero signed amount.');
    const reference=String(row.reference||'').trim().slice(0,120),description=String(row.description||'').trim().slice(0,300);
-   const key=crypto.createHash('sha256').update([bankAccountId,dt.toISOString().slice(0,10),amount.toFixed(2),reference,description].join('|')).digest('hex');
+   const fingerprint=reference?[bankAccountId,dt.toISOString().slice(0,10),amount.toFixed(2),reference,description].join('|'):[bankAccountId,dt.toISOString().slice(0,10),amount.toFixed(2),description,Utilities.getUuid()].join('|');
+   const key=crypto.createHash('sha256').update(fingerprint).digest('hex');
    if(seenInBatch.has(key)){duplicates++;continue;}seenInBatch.add(key);
    const ref=db.doc('bank_statement_lines/'+key);
    const old=await ref.get();
