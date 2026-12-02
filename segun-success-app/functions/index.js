@@ -244,15 +244,52 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
 exports.closeAccountingPeriod=onCall({region:REGION},async request=>{
  const who=await actor(request,['owner','manager']);
  const {period}=request.data||{};
- if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(period||'')))fail('invalid-argument','Period must use YYYY-MM.');
- const [year,month]=period.split('-').map(Number),start=new Date(Date.UTC(year,month-1,1)),end=new Date(Date.UTC(year,month,1));
- const [sales,purchases,expenses,payments,refunds,stock,production]=await Promise.all(['sales','purchases','expenses','payments','refunds','stock_movements','production_records'].map(c=>db.collection(c).where('status','==','Posted').where('ledgerPeriod','==',period).get()));
+ if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(period||'')))fail('invalid-argument','Period must use YYYY-MM.');
+ const periodRef=db.doc('accounting_periods/'+period);
+ await db.runTransaction(async tx=>{
+  const p=await tx.get(periodRef);
+  if(p.exists&&p.get('status')!=='open')fail('failed-precondition','Period is already '+p.get('status')+'.');
+  tx.set(periodRef,{period,status:'closing',closingBy:who.uid,closingStartedAt:FieldValue.serverTimestamp()},{merge:true});
+ });
+ const collections=['sales','purchases','expenses','payments','refunds','stock_movements','production_records'];
+ const snapshots=await Promise.all(collections.map(name=>db.collection(name).where('status','==','Posted').limit(5000).get()));
  const pending=[];
- [sales,purchases,expenses,payments,refunds,stock,production].forEach((snap,i)=>snap.forEach(d=>{if(d.get('ledgerStatus')!=='posted')pending.push({collection:['sales','purchases','expenses','payments','refunds','stock_movements','production_records'][i],id:d.id,ledgerStatus:d.get('ledgerStatus')||'pending'});}));
- if(pending.length)fail('failed-precondition','Cannot close period: some posted source records are not in the ledger.',{pending:pending.slice(0,100)});
+ snapshots.forEach((snap,i)=>snap.forEach(d=>{
+  let dt;try{dt=dateOf(d.data());}catch(_){return;}
+  if(periodKey(dt)===period&&d.get('ledgerStatus')!=='posted')pending.push({collection:collections[i],id:d.id,ledgerStatus:d.get('ledgerStatus')||'pending'});
+ }));
+ if(pending.length){
+  await periodRef.set({status:'open',lastCloseError:'Unposted source transactions found',lastCloseCheckedAt:FieldValue.serverTimestamp()},{merge:true});
+  fail('failed-precondition','Cannot close period: '+pending.length+' posted source transactions are missing ledger entries. Retry them, then close again.',{pending:pending.slice(0,100)});
+ }
  const journals=await db.collection('journal_entries').where('period','==',period).where('status','==','Posted').get();
  let debit=0,credit=0;journals.forEach(d=>{debit+=Number(d.get('totalDebit')||0);credit+=Number(d.get('totalCredit')||0);});
- if(Math.abs(debit-credit)>0.01)fail('failed-precondition','The period trial balance is not balanced.');
- await db.doc('accounting_periods/'+period).set({period,status:'closed',closedBy:who.uid,closedAt:FieldValue.serverTimestamp(),journalCount:journals.size,totalDebit:Number(debit.toFixed(2)),totalCredit:Number(credit.toFixed(2))},{merge:true});
+ if(Math.abs(debit-credit)>0.01){
+  await periodRef.set({status:'open',lastCloseError:'Unbalanced journal totals'},{merge:true});
+  fail('failed-precondition','The period trial balance is not balanced.');
+ }
+ await periodRef.set({period,status:'closed',closedBy:who.uid,closedAt:FieldValue.serverTimestamp(),journalCount:journals.size,totalDebit:Number(debit.toFixed(2)),totalCredit:Number(credit.toFixed(2))},{merge:true});
  return {success:true,period,journalCount:journals.size,totalDebit:Number(debit.toFixed(2))};
+});
+
+exports.reopenAccountingPeriod=onCall({region:REGION},async request=>{
+ const who=await actor(request,['owner']);
+ const {period,reason}=request.data||{};
+ if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(period||''))||String(reason||'').trim().length<10)fail('invalid-argument','Provide a YYYY-MM period and a reason of at least 10 characters.');
+ const ref=db.doc('accounting_periods/'+period),snap=await ref.get();
+ if(!snap.exists||snap.get('status')!=='closed')fail('failed-precondition','Only a closed period can be reopened.');
+ await ref.set({status:'open',reopenedBy:who.uid,reopenedAt:FieldValue.serverTimestamp(),reopenReason:String(reason).trim()},{merge:true});
+ await db.collection('audit_logs').add({actorUid:who.uid,action:'accounting_period_reopened',targetId:period,reason:String(reason).trim(),createdAt:FieldValue.serverTimestamp()});
+ return {success:true,period,status:'open'};
+});
+
+exports.retryLedgerPosting=onCall({region:REGION},async request=>{
+ const who=await actor(request);
+ const {collection,id}=request.data||{};
+ if(!SOURCE_BUILDERS[collection]||!id)fail('invalid-argument','Choose a supported source collection and document ID.');
+ const ref=db.doc(collection+'/'+id),snap=await ref.get();
+ if(!snap.exists||snap.get('status')!=='Posted')fail('not-found','Posted source transaction was not found.');
+ if(snap.get('ledgerStatus')==='posted')return {success:true,message:'Already posted.',journalId:snap.get('ledgerJournalId')};
+ await ref.set({ledgerStatus:'pending',retryLedger:true,ledgerRetryBy:who.uid,ledgerRetryAt:FieldValue.serverTimestamp()},{merge:true});
+ return {success:true,message:'Ledger retry requested.'};
 });
