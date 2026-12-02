@@ -115,7 +115,23 @@
    <div id="reconciliation-list"></div>
   </section>
   <section class="panel">
-   <h2>9. Accounting period controls</h2>
+   <h2>9. Recent posted journals</h2>
+   <button id="refresh-journals" class="quiet">Refresh journal list</button>
+   <div id="journal-list"></div>
+  </section>
+  <section class="panel">
+   <h2>10. Reverse a posted journal</h2>
+   <p class="muted">Reversals create a new opposite journal. The original journal remains unchanged. Use a clear reason and verify the reversal date belongs to an open accounting period.</p>
+   <form id="reverse-form" class="grid">
+    <label>Original journal ID<input name="journalId" required></label>
+    <label>Reversal date<input name="date" type="date"></label>
+    <label>Reason<textarea name="reason" minlength="8" required></textarea></label>
+    <button class="danger">Create reversal journal</button>
+   </form>
+   <p id="reverse-result" class="muted"></p>
+  </section>
+  <section class="panel">
+   <h2>11. Accounting period controls</h2>
    <div class="grid two">
     <form id="close-period-form">
      <label>Close period (YYYY-MM)<input name="period" type="month" required></label>
@@ -130,7 +146,7 @@
    <p id="period-result" class="muted"></p>
   </section>
   <section class="panel">
-   <h2>10. Retry a failed automatic posting</h2>
+   <h2>12. Retry a failed automatic posting</h2>
    <form id="retry-form" class="grid">
     <label>Source collection<select name="collection"><option>sales</option><option>purchases</option><option>expenses</option><option>payments</option><option>refunds</option><option>stock_movements</option><option>production_records</option></select></label>
     <label>Transaction document ID<input name="id" required></label>
