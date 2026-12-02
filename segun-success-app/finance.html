@@ -41,7 +41,19 @@
    <p id="init-result" class="muted"></p>
   </section>
   <section class="panel">
-   <h2>2. Financial statements</h2>
+   <h2>2. Chart of accounts</h2>
+   <p class="muted">Create separate ledger accounts for each bank account and any additional business income or expense categories. Use a unique code for each bank account so reconciliation never mixes two banks.</p>
+   <form id="chart-form" class="grid">
+    <label>Account code<input name="code" minlength="4" maxlength="16" pattern="[0-9A-Z_-]{4,16}" placeholder="1011" required></label>
+    <label>Account name<input name="name" maxlength="100" placeholder="Access Bank Current Account" required></label>
+    <label>Account type<select name="type" required><option value="asset">Asset</option><option value="liability">Liability</option><option value="equity">Equity</option><option value="income">Income</option><option value="contra_income">Contra income</option><option value="expense">Expense</option></select></label>
+    <label>Normal balance<select name="normalBalance" required><option value="debit">Debit</option><option value="credit">Credit</option></select></label>
+    <button class="primary">Create chart account</button>
+   </form>
+   <div id="chart-list"></div>
+  </section>
+  <section class="panel">
+   <h2>3. Financial statements</h2>
    <form id="reports-form" class="grid">
     <label>Period start<input type="date" name="startDate" required></label>
     <label>Period end<input type="date" name="endDate" required></label>
@@ -50,7 +62,7 @@
    <div id="report-output"></div>
   </section>
   <section class="panel">
-   <h2>3. Opening balances</h2>
+   <h2>4. Opening balances</h2>
    <p class="muted">Enter balanced journal lines as JSON. Debits must equal credits. Use the account codes shown in the chart of accounts.</p>
    <form id="opening-form">
     <label>Opening date<input type="date" name="date" required></label>
@@ -64,19 +76,19 @@
    <p class="muted" id="opening-result"></p>
   </section>
   <section class="panel">
-   <h2>4. Bank accounts</h2>
+   <h2>5. Bank accounts</h2>
    <form id="bank-form" class="grid">
     <label>Bank name<input name="bankName" required></label>
     <label>Account name<input name="accountName" required></label>
     <label>Account number (last 4 digits only)<input name="accountNumberMasked" maxlength="4" pattern="[0-9]{4}" required></label>
-    <label>Linked ledger account<select name="ledgerAccountCode" required><option value="1010">1010 — Bank</option></select></label>
+    <label>Linked ledger account code<input name="ledgerAccountCode" value="1010" pattern="[0-9A-Z_-]{4,16}" required></label>
     <button class="primary">Add bank account</button>
    </form>
    <p class="muted">Keep full bank account numbers out of this system. Use only the last four digits for identification.</p>
    <div id="bank-list"></div>
   </section>
   <section class="panel">
-   <h2>5. Import bank statement (CSV)</h2>
+   <h2>6. Import bank statement (CSV)</h2>
    <p class="muted">CSV headers should include date and amount, or date with debit and credit columns. Optional headers: reference and description. Positive amounts are deposits; negative amounts are withdrawals.</p>
    <form id="import-form" class="grid">
     <label>Bank account<select name="bankAccountId" id="import-bank" required></select></label>
@@ -86,7 +98,7 @@
    <p id="import-result" class="muted"></p>
   </section>
   <section class="panel">
-   <h2>6. Reconcile bank account</h2>
+   <h2>7. Reconcile bank account</h2>
    <form id="reconcile-form" class="grid">
     <label>Bank account<select name="bankAccountId" id="reconcile-bank" required></select></label>
     <label>Statement start<input type="date" name="startDate" required></label>
@@ -98,12 +110,12 @@
    <div id="reconcile-result"></div>
   </section>
   <section class="panel">
-   <h2>7. Recent reconciliation reports</h2>
+   <h2>8. Recent reconciliation reports</h2>
    <button id="refresh-reconciliations" class="quiet">Refresh reports</button>
    <div id="reconciliation-list"></div>
   </section>
   <section class="panel">
-   <h2>8. Accounting period controls</h2>
+   <h2>9. Accounting period controls</h2>
    <div class="grid two">
     <form id="close-period-form">
      <label>Close period (YYYY-MM)<input name="period" type="month" required></label>
@@ -118,7 +130,7 @@
    <p id="period-result" class="muted"></p>
   </section>
   <section class="panel">
-   <h2>9. Retry a failed automatic posting</h2>
+   <h2>10. Retry a failed automatic posting</h2>
    <form id="retry-form" class="grid">
     <label>Source collection<select name="collection"><option>sales</option><option>purchases</option><option>expenses</option><option>payments</option><option>refunds</option><option>stock_movements</option><option>production_records</option></select></label>
     <label>Transaction document ID<input name="id" required></label>
