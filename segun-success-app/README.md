@@ -102,7 +102,7 @@ Deploy the contents of `segun-success-app/` to GitHub Pages (Settings → Pages 
 
 ## 7. Testing
 
-Run `node --check segun-success-app/src/app.js` for loader syntax. Run `node segun-success-app/scripts/extract-app-source.mjs` and then `node --check segun-success-app/src/app.full.js` for the application module. The Pages workflow now runs these checks and the static smoke test before publishing. Use `docs/ACCEPTANCE.md` and `docs/BACKUP_RECOVERY.md` for manual integration and recovery testing. Firebase and live Drive tests must be run after configuration; they cannot be marked passed beforehand.
+Run `node --check src/app.js` and `node segun-success-app/scripts/extract-app-source.mjs` followed by `node --check src/app.full.js` for the PWA source. For the accounting backend run `npm install --prefix functions`, `npm run lint --prefix functions` and `npm test --prefix functions`. Check the finance console with `node --input-type=module --check < src/finance.js`. The Pages workflow runs these checks before publishing. Use `docs/ACCEPTANCE.md`, `docs/BACKUP_RECOVERY.md` and `docs/ACCOUNTING_AND_BANK_RECONCILIATION.md` for manual integration and recovery testing. Firebase and live Drive tests must be run after configuration; they cannot be marked passed beforehand.
 
 ## 8. Free-tier notes
 
