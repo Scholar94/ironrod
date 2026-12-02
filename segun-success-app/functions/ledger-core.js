@@ -34,7 +34,8 @@ function normaliseLines(lines) {
   return {lines:result,totalDebit:debit,totalCredit:credit};
 }
 function accountForSettlement(method) {
-  const value=String(method||'cash').toLowerCase().trim();
+  if(!method)throw new Error('Payment method is required when a cash or bank movement is recorded.');
+  const value=String(method).toLowerCase().trim();
   if(['bank','transfer','bank_transfer','bank transfer','bank-transfer','pos','card','online','cheque','mobile_money','mobile money'].includes(value)) return ACCOUNT.BANK;
   if(['cash','cash_on_hand','cash on hand'].includes(value)) return ACCOUNT.CASH;
   throw new Error('Unsupported payment method: '+value+'. Use cash or a recognised bank settlement method.');
@@ -51,7 +52,8 @@ function buildSale(doc) {
   if(total-paid) lines.push(line(ACCOUNT.RECEIVABLES,total-paid,0,'Customer balance'));
   lines.push(line(ACCOUNT.SALES,0,net,'Sales revenue'));
   if(tax) lines.push(line(ACCOUNT.OUTPUT_VAT,0,tax,'Output VAT'));
-  const cogs=money(doc.costOfGoodsSold??doc.cogs??0,'Cost of goods sold');
+  if(doc.costOfGoodsSold===undefined&&doc.cogs===undefined)throw new Error('Cost of goods sold must be supplied, including an explicit zero for non-inventory sales.');
+  const cogs=money(doc.costOfGoodsSold??doc.cogs,'Cost of goods sold');
   if(cogs) { lines.push(line(ACCOUNT.COGS,cogs,0,'Cost of goods sold')); lines.push(line(String(doc.inventoryAccountCode||ACCOUNT.RAW_MATERIALS),0,cogs,'Inventory issued')); }
   return normaliseLines(lines);
 }
@@ -99,7 +101,8 @@ function buildRefund(doc) {
   const tax=money(doc.taxAmount??0,'Refund tax');
   const net=money(doc.subtotal??(total-tax),'Refund net');
   if(Math.abs(net+tax-total)>0.01) throw new Error('Refund net plus tax must equal total.');
-  const cogs=money(doc.costOfGoodsReversed??doc.cogsReversal??0,'Refunded cost');
+  if(doc.costOfGoodsReversed===undefined&&doc.cogsReversal===undefined)throw new Error('Cost of goods reversed must be supplied, including an explicit zero for non-inventory refunds.');
+  const cogs=money(doc.costOfGoodsReversed??doc.cogsReversal,'Refunded cost');
   const lines=[line(ACCOUNT.SALES_RETURNS,net,0,'Sales refund')];
   if(tax) lines.push(line(ACCOUNT.OUTPUT_VAT, tax,0,'Output VAT reversal'));
   lines.push(line(accountForSettlement(doc.refundMethod||doc.paymentMethod),0,total,'Refund paid'));
