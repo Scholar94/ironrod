@@ -40,6 +40,8 @@ jobs:
         run: |
           npm run lint --prefix segun-success-app/functions
           npm test --prefix segun-success-app/functions
+      - name: Check finance console module syntax
+        run: node --input-type=module --check < segun-success-app/src/finance.js
       - name: Run static smoke tests
         run: node segun-success-app/tests/smoke.mjs
       - name: Prepare Pages artifact
