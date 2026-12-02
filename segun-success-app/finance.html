@@ -171,6 +171,24 @@
    </form>
    <p id="retry-result" class="muted"></p>
   </section>
+  <section class="panel">
+   <h2>14. Google Drive, backups and restore</h2>
+   <p class="muted">Private Drive folder connection, manual JSON backup, daily scheduled backups and a create-only restore. Restore never overwrites or deletes existing business records.</p>
+   <div class="grid two">
+    <button id="drive-connect" class="quiet" type="button">Connect / verify Google Drive</button>
+    <button id="drive-backup" class="primary" type="button">Create backup now</button>
+    <button id="drive-list-backups" class="quiet" type="button">Refresh backup list</button>
+    <button id="drive-restore-test" class="quiet" type="button">Run backup & restore test</button>
+   </div>
+   <p id="drive-status" class="muted" aria-live="polite"></p>
+   <div id="drive-backup-list"></div>
+   <form id="drive-restore-form" class="grid">
+    <label>Backup file ID<input name="fileId" required placeholder="Paste a backup file ID from the list"></label>
+    <label>Type RESTORE CREATE-ONLY to confirm<input name="confirmation" required autocomplete="off" placeholder="RESTORE CREATE-ONLY"></label>
+    <button class="danger">Restore missing records from backup</button>
+   </form>
+   <p class="muted">Restore is owner-only and create-only. Existing records are skipped; no existing document is replaced. Test restore uses a temporary isolated record and removes it after verification.</p>
+  </section>
  </section>
  <div id="toast" role="status" aria-live="polite"></div>
 </main>
