@@ -46,6 +46,16 @@
    <form id="post-source-form" class="grid">
     <label>Source collection<select name="collection"><option>sales</option><option>purchases</option><option>expenses</option><option>payments</option><option>refunds</option><option>stock_movements</option><option>production_records</option></select></label>
     <label>Transaction document ID<input name="id" required></label>
+    <label>Cost of goods sold (₦; enter zero if non-inventory)<input name="costOfGoodsSold" type="number" min="0" step="0.01"></label>
+    <label>Cost of goods reversed for refund (₦)<input name="costOfGoodsReversed" type="number" min="0" step="0.01"></label>
+    <label>Paid amount (₦; optional override)<input name="paidAmount" type="number" min="0" step="0.01"></label>
+    <label>Payment method<select name="paymentMethod"><option value="">Use transaction value</option><option value="cash">Cash</option><option value="bank">Bank</option><option value="bank_transfer">Bank transfer</option><option value="pos">POS</option><option value="card">Card</option><option value="online">Online</option><option value="cheque">Cheque</option><option value="mobile_money">Mobile money</option></select></label>
+    <label>Refund method<select name="refundMethod"><option value="">Use transaction value</option><option value="cash">Cash</option><option value="bank">Bank</option><option value="bank_transfer">Bank transfer</option><option value="pos">POS</option><option value="online">Online</option></select></label>
+    <label>Inventory ledger account code<input name="inventoryAccountCode" placeholder="1200 or 1210"></label>
+    <label>Bank ledger account code<input name="bankLedgerAccountCode" placeholder="1010 / 1011"></label>
+    <label>Refund bank ledger account code<input name="refundBankLedgerAccountCode" placeholder="1010 / 1011"></label>
+    <label>Expense ledger account code<input name="expenseAccountCode" placeholder="6000"></label>
+    <label>Payment counter account code<input name="counterAccountCode" placeholder="1100 or 2000"></label>
     <button class="primary">Validate and post transaction</button>
    </form>
    <p id="post-source-result" class="muted"></p>
