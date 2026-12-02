@@ -13,17 +13,13 @@
 <main class="wrap">
  <section class="panel" id="config-panel">
   <h1>Connect your business accounting services</h1>
-  <p class="muted">Connect the same Firebase project used by the business app, then paste the deployed Google Apps Script Web App URL. Apps Script runs the trusted accounting operations; no Firebase Cloud Functions or Blaze billing upgrade is required. Never paste a service-account private key here.</p>
+  <p class="muted">Firebase is loaded automatically from the shared business configuration. You only need to save the deployed Google Apps Script Web App URL here. Apps Script runs the trusted accounting operations; no Firebase Cloud Functions or Blaze billing upgrade is required. Never paste a service-account private key here.</p>
+  <p class="muted"><strong>Firebase project:</strong> ironrod-48f21 — shared configuration loaded from <code>src/firebase-config.js</code>.</p>
   <form id="config-form" class="grid">
-   <label>API key<input name="apiKey" required></label>
-   <label>Auth domain<input name="authDomain" placeholder="your-project.firebaseapp.com" required></label>
-   <label>Project ID<input name="projectId" required></label>
-   <label>App ID<input name="appId" required></label>
    <label class="wide">Google Apps Script Web App URL<input name="appsScriptUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" required></label>
-   <label>Messaging sender ID<input name="messagingSenderId"></label>
-   <button class="primary">Connect project</button>
+   <button class="primary">Save accounting connection</button>
   </form>
-  <button id="forget-config" class="quiet" type="button">Clear saved project configuration</button>
+  <button id="forget-config" class="quiet" type="button">Clear saved Apps Script URL</button>
  </section>
  <section class="panel hidden" id="login-panel">
   <div class="row"><div><h1>Finance sign-in</h1><p class="muted">Sign in with an existing authorised business staff account.</p></div><button id="change-config" class="quiet">Change Firebase project</button></div>
