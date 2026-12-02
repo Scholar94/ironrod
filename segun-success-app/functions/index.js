@@ -244,6 +244,8 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
  const code=account.get('ledgerAccountCode');
  const linked=await db.doc('chart_of_accounts/'+code).get();
  if(!linked.exists||linked.get('type')!=='asset'||linked.get('active')===false)fail('failed-precondition','Bank account must link to an active asset account.');
+ const linkedBanks=await db.collection('bank_accounts').where('ledgerAccountCode','==',code).where('active','==',true).get();
+ if(linkedBanks.size!==1||linkedBanks.docs[0].id!==bankAccountId)fail('failed-precondition','Each active bank account must have its own unique ledger account code.');
  const [lineSnap,journalSnap]=await Promise.all([
   db.collection('bank_statement_lines').where('bankAccountId','==',bankAccountId).where('date','>=',asTimestamp(start)).where('date','<=',asTimestamp(end)).get(),
   db.collection('journal_entries').where('status','==','Posted').where('date','>=',asTimestamp(new Date(start.getTime()-3*86400000))).where('date','<=',asTimestamp(new Date(end.getTime()+3*86400000))).limit(5000).get()
