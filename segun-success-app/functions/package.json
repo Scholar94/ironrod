@@ -1,0 +1,11 @@
+{
+  "name": "segun-success-business-functions",
+  "private": true,
+  "engines": {"node": "20"},
+  "main": "index.js",
+  "scripts": {"test": "node --test test/*.test.js", "lint": "node --check index.js && node --check ledger-core.js"},
+  "dependencies": {
+    "firebase-admin": "^13.0.2",
+    "firebase-functions": "^6.3.2"
+  }
+}
