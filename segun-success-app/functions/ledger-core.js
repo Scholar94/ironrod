@@ -66,7 +66,7 @@ function buildPurchase(doc) {
   if(paid>total) throw new Error('Purchase paid amount cannot exceed total.');
   const lines=[line(String(doc.inventoryAccountCode||ACCOUNT.RAW_MATERIALS),net,0,'Materials purchased')];
   if(tax) lines.push(line(ACCOUNT.INPUT_VAT,tax,0,'Input VAT'));
-  if(paid) lines.push(line(accountForSettlement(doc.paymentMethod),0,paid,'Supplier payment'));
+  if(paid) lines.push(line(accountForSettlement(doc.paymentMethod,doc.bankLedgerAccountCode),0,paid,'Supplier payment'));
   if(total-paid) lines.push(line(ACCOUNT.PAYABLES,0,total-paid,'Supplier balance'));
   return normaliseLines(lines);
 }
@@ -80,14 +80,14 @@ function buildExpense(doc) {
   const code=String(doc.expenseAccountCode||ACCOUNT.OPERATING_EXPENSE);
   const lines=[line(code,net,0,'Business expense')];
   if(tax) lines.push(line(ACCOUNT.INPUT_VAT,tax,0,'Input VAT'));
-  if(paid) lines.push(line(accountForSettlement(doc.paymentMethod),0,paid,'Expense paid'));
+  if(paid) lines.push(line(accountForSettlement(doc.paymentMethod,doc.bankLedgerAccountCode),0,paid,'Expense paid'));
   if(total-paid) lines.push(line(ACCOUNT.PAYABLES,0,total-paid,'Expense payable'));
   return normaliseLines(lines);
 }
 function buildPayment(doc) {
   const amount=money(doc.amount??doc.total,'Payment amount');
   const direction=String(doc.direction||doc.type||'received').toLowerCase();
-  const bank=accountForSettlement(doc.paymentMethod);
+  const bank=accountForSettlement(doc.paymentMethod,doc.bankLedgerAccountCode);
   if(['received','receipt','customer_receipt','in'].includes(direction)) return normaliseLines([
     line(bank,amount,0,'Payment received'),line(String(doc.counterAccountCode||ACCOUNT.RECEIVABLES),0,amount,'Receivable or other source settled')
   ]);
@@ -105,7 +105,7 @@ function buildRefund(doc) {
   const cogs=money(doc.costOfGoodsReversed??doc.cogsReversal,'Refunded cost');
   const lines=[line(ACCOUNT.SALES_RETURNS,net,0,'Sales refund')];
   if(tax) lines.push(line(ACCOUNT.OUTPUT_VAT, tax,0,'Output VAT reversal'));
-  lines.push(line(accountForSettlement(doc.refundMethod||doc.paymentMethod),0,total,'Refund paid'));
+  lines.push(line(accountForSettlement(doc.refundMethod||doc.paymentMethod,doc.refundBankLedgerAccountCode||doc.bankLedgerAccountCode),0,total,'Refund paid'));
   if(cogs){lines.push(line(String(doc.inventoryAccountCode||ACCOUNT.FINISHED_GOODS),cogs,0,'Returned inventory'));lines.push(line(ACCOUNT.COGS,0,cogs,'Reverse cost of goods sold'));}
   return normaliseLines(lines);
 }
