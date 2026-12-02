@@ -175,7 +175,10 @@ exports.getFinancialStatements=onCall({region:REGION},async request=>{
  const incomeStatement=periodRows.filter(r=>['income','contra_income','expense'].includes(r.type));
  const balanceSheet=trialBalance.filter(r=>['asset','liability','equity'].includes(r.type));
  const netFor=rows=>Number((rows.filter(r=>r.type==='income').reduce((s,r)=>s+r.balance,0)-rows.filter(r=>r.type==='contra_income'||r.type==='expense').reduce((s,r)=>s+r.balance,0)).toFixed(2));
- const netProfit=netFor(periodRows),cumulativeProfit=netFor(trialBalance);\n const cashRows=periodRows.filter(r=>r.accountCode===L.ACCOUNT.CASH||r.accountCode===L.ACCOUNT.BANK);\n const cashIn=Number(cashRows.reduce((s,r)=>s+r.debit,0).toFixed(2)),cashOut=Number(cashRows.reduce((s,r)=>s+r.credit,0).toFixed(2));\n const cashMovementSummary={cashIn,cashOut,netMovement:Number((cashIn-cashOut).toFixed(2))};
+ const netProfit=netFor(periodRows),cumulativeProfit=netFor(trialBalance);
+ const cashRows=periodRows.filter(r=>r.accountCode===L.ACCOUNT.CASH||r.accountCode===L.ACCOUNT.BANK);
+ const cashIn=Number(cashRows.reduce((s,r)=>s+r.debit,0).toFixed(2)),cashOut=Number(cashRows.reduce((s,r)=>s+r.credit,0).toFixed(2));
+ const cashMovementSummary={cashIn,cashOut,netMovement:Number((cashIn-cashOut).toFixed(2))};
  if(Math.abs(cumulativeProfit)>0.009)balanceSheet.push({accountCode:'CURRENT_EARNINGS',name:'Accumulated current earnings',type:'equity',debit:0,credit:0,balance:cumulativeProfit});
  return {success:true,currency:'NGN',startDate:start.toISOString(),endDate:end.toISOString(),journalCount:periodSnap.size,cumulativeJournalCount:cumulativeSnap.size,trialBalance,incomeStatement,balanceSheet,netProfit,cumulativeProfit,cashMovementSummary,trialBalanceBalanced:Math.abs(trialBalance.reduce((s,r)=>s+r.debit,0)-trialBalance.reduce((s,r)=>s+r.credit,0))<0.01};
 });
