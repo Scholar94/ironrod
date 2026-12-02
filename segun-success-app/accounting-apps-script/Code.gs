@@ -80,7 +80,7 @@ function dispatch_(a,p,u){
  case 'finaliseBankReconciliation':return finalise_(p,u);
  case 'closeAccountingPeriod':return closePeriod_(p,u);
  case 'reopenAccountingPeriod':return reopenPeriod_(p,u);
- case 'driveStatus':return driveStatus_(u);
+ case 'installScheduledTasks':return installScheduledTasks_(u);\n case 'driveStatus':return driveStatus_(u);
  case 'upload':return uploadDriveFile_(p,u);
  case 'createDriveBackup':return createDriveBackup_(u);
  case 'listDriveBackups':return listDriveBackups_(u);
@@ -183,6 +183,13 @@ function createDriveBackupCore_(u,kind){
  return {fileId:file.getId(),fileName:name,driveUrl:file.getUrl(),folderUrl:folder.getUrl(),totalDocuments:total,collectionCounts:snapshot.collectionCounts,createdAt:snapshot.createdAt};
 }
 function createDriveBackup_(u){requireOwner_(u);const result=createDriveBackupCore_(u,'manual');audit_(u,'drive_backup_created',result.fileId,{totalDocuments:result.totalDocuments});return result;}
+function installScheduledTasks_(u){
+ requireOwner_(u);
+ installAccountingTrigger();
+ installDailyBackupTrigger();
+ const triggers=ScriptApp.getProjectTriggers().map(t=>({handler:t.getHandlerFunction(),eventType:String(t.getEventType())}));
+ return {message:'Accounting posting and daily Drive backup triggers are installed.',triggers};
+}
 function createDailyDriveBackup(){const u={uid:'apps-script-daily-backup',email:'scheduled-backup',role:'owner'};const r=createDriveBackupCore_(u,'scheduled_daily');audit_(u,'drive_backup_created',r.fileId,{kind:'scheduled_daily',totalDocuments:r.totalDocuments});return r;}
 function installDailyBackupTrigger(){
  const existing=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='createDailyDriveBackup');
