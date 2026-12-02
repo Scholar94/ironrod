@@ -34,7 +34,7 @@ function normaliseLines(lines) {
   return {lines:result,totalDebit:debit,totalCredit:credit};
 }
 function accountForSettlement(method) {
-  return String(method||'cash').toLowerCase()==='bank' ? ACCOUNT.BANK : ACCOUNT.CASH;
+  return ['bank','transfer','bank_transfer','pos','online','cheque','mobile_money','mobile money'].includes(String(method||'cash').toLowerCase()) ? ACCOUNT.BANK : ACCOUNT.CASH;
 }
 function buildSale(doc) {
   const total=money(doc.total??doc.grandTotal??doc.amount,'Sale total');
