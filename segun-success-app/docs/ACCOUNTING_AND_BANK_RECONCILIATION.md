@@ -12,7 +12,7 @@ This package adds a server-authoritative accounting layer and a separate finance
 - Source documents record `ledgerStatus`, `ledgerJournalId`, `ledgerPeriod` and any posting error.
 - Opening balance journal, reversal journal and failed-posting retry.
 - Cumulative trial balance, selected-period income statement, balance sheet and cash/bank movement summary.
-- Bank account to ledger account mapping, CSV statement import, duplicate detection, conservative automatic matching and audited manual matching.
+- Bank account to ledger account mapping, CSV statement import, duplicate detection, conservative automatic matching, audited manual matching and accountant sign-off.
 - Accounting period close/reopen controls. A closing period blocks new automatic postings; unresolved posted source records prevent closure.
 
 ## Chart of accounts
@@ -107,8 +107,9 @@ The `firebase.json` file is in this folder.
 8. Generate trial balance, income statement and balance sheet. Confirm the trial balance is balanced and reconcile key balances to source documents.
 9. Import a bank statement CSV with columns `date,amount,reference,description` (or `date,debit,credit,reference,description`). Positive amount = deposit; negative amount = withdrawal. Import is limited to 2,000 rows per call.
 10. Run reconciliation. Unique matches are automatic only when amount and date are close (within three days), with reference used when available. Ambiguous or unmatched items remain for review; a manual match requires a reason and an exact amount match.
-11. Investigate unmatched items and statement opening/closing variance. The reconciliation tool does not invent adjustment entries.
-12. Close the accounting period only after every posted source record has a ledger journal. Reopening a closed period is owner-only and requires a reason.
+11. Investigate unmatched items and statement opening/closing variance. The reconciliation tool does not invent adjustment entries. The accountant must sign off the report with an explanatory note; period close requires every active bank account's reconciliation reports for that month to be reviewed.
+12. Sign off each reconciliation with a review note. Reports with outstanding timing differences remain labelled `reviewed_with_outstanding_items`; the note is retained in the audit log.
+13. Close the accounting period only after every posted source record has a ledger journal and every active bank account has all its reconciliation reports for that period signed off. Reopening a closed period is owner-only and requires a reason.
 
 ## Important controls and limitations
 
