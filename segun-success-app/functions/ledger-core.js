@@ -107,7 +107,7 @@ function buildStockMovement(doc) {
   const value=money(doc.valuation??doc.totalValue??doc.amount,'Stock movement value');
   const kind=String(doc.movementType||doc.type||'').toLowerCase();
   if(!value) throw new Error('Stock movement requires a positive valuation.');
-  if(['in','adjustment_in','purchase_return_in','found'].includes(kind)) return normaliseLines([
+  if(['in','adjustment_in','found'].includes(kind)) return normaliseLines([
     line(String(doc.inventoryAccountCode||ACCOUNT.RAW_MATERIALS),value,0,'Stock received/adjusted in'),line(ACCOUNT.STOCK_GAIN,0,value,'Stock gain/adjustment')
   ]);
   if(['out','adjustment_out','write_off','damage','loss'].includes(kind)) return normaliseLines([
