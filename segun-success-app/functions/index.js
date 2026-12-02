@@ -396,6 +396,36 @@ exports.reopenAccountingPeriod=onCall({region:REGION},async request=>{
  return {success:true,period,status:'open'};
 });
 
+exports.postFinancialDocument=onCall({region:REGION},async request=>{
+ const who=await actor(request);
+ const {collection,id}=request.data||{};
+ if(!SOURCE_BUILDERS[collection]||!id)fail('invalid-argument','Choose a supported source collection and transaction document ID.');
+ const allowed={
+  sales:['completed','paid','approved','posted'],
+  purchases:['received','completed','approved','posted'],
+  expenses:['approved','paid','posted'],
+  payments:['received','completed','paid','approved','posted'],
+  refunds:['approved','completed','paid','posted'],
+  stock_movements:['approved','completed','posted'],
+  production_records:['completed','approved','posted']
+ };
+ const ref=db.doc(collection+'/'+id),snap=await ref.get();
+ if(!snap.exists)fail('not-found','Source transaction was not found.');
+ const data=snap.data(),status=String(data.status||'').toLowerCase();
+ if(status==='posted'&&data.ledgerStatus==='posted')return {success:true,message:'Already posted.',journalId:data.ledgerJournalId};
+ if(!allowed[collection].includes(status))fail('failed-precondition','This transaction is not in an approved/completed state. Current status: '+(data.status||'missing')+'.');
+ if(data.ledgerStatus==='posted')fail('already-exists','This transaction already has a journal entry.');
+ let dt,posting;
+ try{
+  dt=dateOf(data);await assertOpenPeriod(dt);posting=SOURCE_BUILDERS[collection](data);
+  const accounts=await getAccounts();
+  for(const line of posting.lines){const a=accounts.get(line.accountCode);if(!a||a.active===false||!['asset','liability','equity','income','contra_income','expense'].includes(a.type))throw new Error('Missing or inactive ledger account '+line.accountCode+'.');}
+  if(collection==='expenses'){const a=accounts.get(String(data.expenseAccountCode||L.ACCOUNT.OPERATING_EXPENSE));if(!a||a.type!=='expense')throw new Error('Expense account must be an active expense account.');}
+ }catch(e){fail('failed-precondition','Transaction cannot be posted: '+String(e.message||e));}
+ await ref.set({previousOperationalStatus:data.status,status:'Posted',postedBy:who.uid,postedAt:FieldValue.serverTimestamp(),ledgerStatus:'pending',ledgerPeriod:periodKey(dt),ledgerRequestedBy:who.uid,ledgerRequestedAt:FieldValue.serverTimestamp()},{merge:true});
+ return {success:true,message:'Posting requested. Refresh the journal list shortly to confirm the new journal.',sourceId:id};
+});
+
 exports.retryLedgerPosting=onCall({region:REGION},async request=>{
  const who=await actor(request);
  const {collection,id}=request.data||{};
