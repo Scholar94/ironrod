@@ -261,6 +261,31 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
  return {success:true,reconciliationId:reportRef.id,matchedCount:matched.length,unmatchedStatementCount:unmatchedStatement.length,unmatchedBookCount:unmatchedBooks.length,statementNet,ledgerNet,statementBalanceVariance,status:'review_required'};
 });
 
+exports.confirmBankMatch=onCall({region:REGION},async request=>{
+ const who=await actor(request);
+ const {statementLineId,journalId,lineIndex,reason}=request.data||{};
+ if(!statementLineId||!journalId||!Number.isInteger(lineIndex)||String(reason||'').trim().length<10)fail('invalid-argument','Provide statement line, journal line index and a reason of at least 10 characters.');
+ const lineRef=db.doc('bank_statement_lines/'+statementLineId),journalRef=db.doc('journal_entries/'+journalId);
+ const [statement,journal]=await Promise.all([lineRef.get(),journalRef.get()]);
+ if(!statement.exists||!journal.exists||journal.get('status')!=='Posted')fail('not-found','Statement line or posted journal was not found.');
+ if(statement.get('reconciliationId')&&statement.get('status')==='matched')fail('already-exists','Statement line has already been matched.');
+ const bank=await db.doc('bank_accounts/'+statement.get('bankAccountId')).get();
+ if(!bank.exists)fail('failed-precondition','Linked bank account is missing.');
+ const journalLine=(journal.get('lines')||[])[lineIndex];
+ if(!journalLine||journalLine.accountCode!==bank.get('ledgerAccountCode'))fail('failed-precondition','Selected journal line does not belong to this bank ledger account.');
+ const amount=Number((Number(journalLine.debit||0)-Number(journalLine.credit||0)).toFixed(2));
+ if(Math.abs(amount-Number(statement.get('amount')))>0.009)fail('failed-precondition','Statement amount and ledger line amount do not match.');
+ const id=journalId+'_'+lineIndex,indexRef=db.doc('bank_match_index/'+id);
+ await db.runTransaction(async tx=>{
+  const [s,j,idx]=await Promise.all([tx.get(lineRef),tx.get(journalRef),tx.get(indexRef)]);
+  if(idx.exists||s.get('reconciliationId'))fail('already-exists','This statement or ledger line is already assigned to a reconciliation.');
+  tx.create(indexRef,{journalId,lineIndex,statementLineId,bankAccountId:statement.get('bankAccountId'),matchedBy:'manual',reason:String(reason).trim(),matchedByUid:who.uid,createdAt:FieldValue.serverTimestamp()});
+  tx.update(lineRef,{status:'matched',matchedJournalId:journalId,matchedLineIndex:lineIndex,manuallyMatched:true,manualMatchReason:String(reason).trim(),matchedBy:who.uid,matchedAt:FieldValue.serverTimestamp()});
+ });
+ await db.collection('audit_logs').add({actorUid:who.uid,action:'bank_match_confirmed',targetId:statementLineId,journalId,lineIndex,reason:String(reason).trim(),createdAt:FieldValue.serverTimestamp()});
+ return {success:true,statementLineId,journalId,lineIndex};
+});
+
 exports.closeAccountingPeriod=onCall({region:REGION},async request=>{
  const who=await actor(request,['owner','manager']);
  const {period}=request.data||{};
