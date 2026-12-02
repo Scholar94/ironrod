@@ -53,7 +53,12 @@ async function postSource(collection,id,data){
    const a=accounts.get(line.accountCode);
    if(!a||a.active===false||!['asset','liability','equity','income','contra_income','expense'].includes(a.type)||!['debit','credit'].includes(a.normalBalance)) throw new Error('Account '+line.accountCode+' is missing, inactive or has an invalid account type.');
   }
-  if(collection==='expenses'){const expense=accounts.get(String(data.expenseAccountCode||L.ACCOUNT.OPERATING_EXPENSE));if(!expense||expense.type!=='expense')throw new Error('Expense account must be an active expense account.');}
+  if(collection==='expenses'){const expense=accounts.get(String(data.expenseAccountCode||L.ACCOUNT.OPERATING_EXPENSE));if(!expense||expense.type!=='expense'||expense.active===false)throw new Error('Expense account must be an active expense account.');}
+  const inventoryCode=String(data.inventoryAccountCode||(collection==='refunds'?L.ACCOUNT.FINISHED_GOODS:L.ACCOUNT.RAW_MATERIALS));
+  if(['sales','purchases','refunds','stock_movements'].includes(collection)){const inventory=accounts.get(inventoryCode);if(!inventory||inventory.type!=='asset'||inventory.active===false)throw new Error('Inventory account must be an active asset account.');}
+  if(collection==='production_records'){for(const code of [L.ACCOUNT.RAW_MATERIALS,L.ACCOUNT.FINISHED_GOODS]){const inventory=accounts.get(code);if(!inventory||inventory.type!=='asset'||inventory.active===false)throw new Error('Production inventory accounts must be active assets.');}}
+  const settlementCode=data.refundBankLedgerAccountCode||data.bankLedgerAccountCode;
+  if(settlementCode){const bank=accounts.get(String(settlementCode));if(!bank||bank.type!=='asset'||bank.active===false)throw new Error('Bank settlement account must be an active asset account.');}
   if(collection==='payments'){const direction=String(data.direction||data.type||'received').toLowerCase();const outgoing=['paid','payment','supplier_payment','out'].includes(direction);const counter=accounts.get(String(data.counterAccountCode||(outgoing?L.ACCOUNT.PAYABLES:L.ACCOUNT.RECEIVABLES)));if(!counter||counter.active===false)throw new Error('Payment counter account is missing or inactive.');}
   await assertOpenPeriod(dt);
  }catch(e){
