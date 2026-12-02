@@ -23,8 +23,8 @@ test('customer receipt and supplier payment use opposite control accounts',()=>{
  assert.equal(L.buildPayment({amount:100,direction:'paid',paymentMethod:'cash'}).lines[0].accountCode,'2000');
 });
 test('bank transfer and POS settlement methods use the bank account',()=>{
- const transfer=L.buildSale({total:100,subtotal:100,paidAmount:100,paymentMethod:'bank_transfer'});
- const pos=L.buildSale({total:100,subtotal:100,paidAmount:100,paymentMethod:'POS'});
+ const transfer=L.buildSale({total:100,subtotal:100,paidAmount:100,costOfGoodsSold:0,paymentMethod:'bank_transfer'});
+ const pos=L.buildSale({total:100,subtotal:100,paidAmount:100,costOfGoodsSold:0,paymentMethod:'POS'});
  assert.equal(transfer.lines[0].accountCode,'1010');assert.equal(pos.lines[0].accountCode,'1010');
 });
 test('rejects unsupported payment methods rather than posting to the wrong account',()=>{
