@@ -80,7 +80,8 @@ function dispatch_(a,p,u){
  case 'finaliseBankReconciliation':return finalise_(p,u);
  case 'closeAccountingPeriod':return closePeriod_(p,u);
  case 'reopenAccountingPeriod':return reopenPeriod_(p,u);
- case 'installScheduledTasks':return installScheduledTasks_(u);\n case 'driveStatus':return driveStatus_(u);
+ case 'installScheduledTasks':return installScheduledTasks_(u);
+ case 'driveStatus':return driveStatus_(u);
  case 'upload':return uploadDriveFile_(p,u);
  case 'createDriveBackup':return createDriveBackup_(u);
  case 'listDriveBackups':return listDriveBackups_(u);
