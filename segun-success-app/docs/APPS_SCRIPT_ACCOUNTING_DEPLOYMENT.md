@@ -25,7 +25,7 @@ This removes the Firebase Cloud Functions dependency and therefore removes the r
 7. In Apps Script **Project Settings → Script Properties**, add:
    - `FIREBASE_PROJECT_ID` = your Firebase project ID (not its display name)
    - `FIREBASE_WEB_API_KEY` = the Web API key from Firebase project settings
-8. Save the project. Select `installAccountingTrigger` and run it once in the editor. Review and approve the requested scopes using the owner's account. This installs a five-minute scheduled posting scan.
+8. Save the project. Select `installAccountingTrigger` and run it once in the editor if you want to install the posting trigger directly. The Finance Control Centre can also install both scheduled triggers after deployment.
 9. Select `doGet` and run it once if the editor asks for authorisation. The first authorisation may require reviewing the OAuth consent screen for the linked Google Cloud project.
 
 ## 3. Deploy the Web App
@@ -40,9 +40,9 @@ This removes the Firebase Cloud Functions dependency and therefore removes the r
 ## 4. Connect the Finance Control Centre
 
 1. Open the deployed website and select **Finance / Accounting**.
-2. Enter the same Firebase Web App configuration as the main business app.
+2. Firebase is already loaded from the shared `src/firebase-config.js`; do not enter the API key, Project ID or App ID again.
 3. Paste the Apps Script Web App `/exec` URL into the new **Google Apps Script Web App URL** field.
-4. Connect and sign in with an active owner, manager or accountant account.
+4. Sign in with the active business owner account to configure Drive and backups. The owner is required for backup/restore controls.
 5. Initialise the chart of accounts as the owner. Add a separate active asset ledger sub-account for every bank account and map each bank account to its unique ledger code.
 6. Test in a separate test Firebase project before processing live records.
 
@@ -87,3 +87,22 @@ This removes the Firebase Cloud Functions dependency and therefore removes the r
 - **Apps Script authorisation error:** run `installAccountingTrigger` manually from the editor and approve the requested scopes.
 - **Gateway URL error:** use the deployed Web App URL ending in `/exec`, not the Apps Script editor URL or a `/dev` test URL.
 - **Posting error:** inspect the source record's `ledgerError`; verify status, totals, VAT, settlement method, account mapping and explicit COGS values.
+
+## 8. Google Drive uploads, backups and restore
+
+The same Apps Script Web App provides the Drive endpoint used by the Documents & Drive screen and the Finance Control Centre.
+
+1. Open **Finance / Accounting** and sign in as the active owner.
+2. Select **Connect / verify Google Drive**. This creates or reuses the private Drive folder and reports its link. The folder ID is saved as the Script Property `DRIVE_BACKUP_FOLDER_ID`.
+3. Open **Business Settings** in the main app and save the same `/exec` URL in **Google Apps Script Web App URL**. The Documents & Drive screen reads this setting and sends files to the owner's Drive without asking staff/customers to sign in to Google.
+4. Return to Finance Control Centre and select **Install scheduled tasks**. The gateway installs the five-minute accounting posting trigger and a daily Drive backup trigger scheduled for approximately 2:00 AM in the script timezone (`Africa/Lagos`).
+5. Select **Create backup now**. A timestamped JSON snapshot is saved to the private Drive folder. The backup includes the listed Firestore top-level business, user, settings, accounting, audit and file-metadata collections. It does not export Firebase Authentication passwords or copy the binary contents of already-uploaded Drive documents; those files remain in their Drive folders.
+6. Select **Run backup & restore test**. This creates a unique temporary record in the isolated `backup_restore_tests` collection, writes a JSON backup file to Drive, deletes the test record, restores it from the Drive file, verifies its marker, numeric value and nested field, then removes the temporary record. A passed test creates an audit entry and retains the small JSON test evidence file in Drive.
+7. To restore a real backup, select it from the backup list, copy its Drive file ID into the restore form, and type exactly `RESTORE CREATE-ONLY`. Restore is owner-only and creates only documents that are missing. Existing document IDs are skipped; no existing documents are overwritten or deleted. Review the returned per-collection counts and any errors.
+8. Keep the Drive folder private and restrict editor access. The backup contains business records and personal/customer/staff data. Do not share backup links publicly.
+
+**Important restore limitation:** create-only restore protects current records from accidental overwrite. It cannot roll back a changed document with the same ID; use a separate recovery project or an independently reviewed recovery procedure for that scenario. Firestore subcollections and Firebase Authentication user credentials are not included in this top-level Firestore export.
+
+## 9. Deployment verification and acceptance
+
+A source commit is not the same as a deployed Apps Script version. After code changes, open Apps Script → **Deploy → Manage deployments → Edit** (pencil) → choose **New version** → **Deploy**. Keep the existing `/exec` URL if editing the deployment in place. Then run the Drive connection and restore test from the live Finance Control Centre. Do not describe the production backup/restore as tested until the UI reports **passed** and the retained test JSON file is visible in the private Drive folder.
