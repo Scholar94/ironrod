@@ -25,7 +25,7 @@
 - Cloud Functions deployment, source-to-journal posting for all supported document types, idempotency and failed-posting retry.
 - Journal balance, reversals, opening balances, trial balance, period P&L and balance sheet against known fixtures.
 - Bank CSV import, duplicate rows, unique/ambiguous matches, manual match audit trail, outstanding items and statement opening/closing variance.
-- Accounting period closing, blocked pending postings, owner-only reopening and retry after reopening.
+- Accounting period closing, blocked pending postings, required reviewed reconciliations for each active bank account, owner-only reopening and retry after reopening.
 - Audit warnings against known test fixtures.
 - Drive upload allow-list, 8 MB limit, invalid/expired token rejection, inactive-role rejection and private access.
 - Daily backup trigger, backup file integrity, restore into a test project, and reconciliation after restore.
