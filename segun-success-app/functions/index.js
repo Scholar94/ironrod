@@ -272,7 +272,7 @@ exports.confirmBankMatch=onCall({region:REGION},async request=>{
  const lineRef=db.doc('bank_statement_lines/'+statementLineId),journalRef=db.doc('journal_entries/'+journalId);
  const [statement,journal]=await Promise.all([lineRef.get(),journalRef.get()]);
  if(!statement.exists||!journal.exists||journal.get('status')!=='Posted')fail('not-found','Statement line or posted journal was not found.');
- if(statement.get('reconciliationId')&&statement.get('status')==='matched')fail('already-exists','Statement line has already been matched.');
+ if(statement.get('status')==='matched')fail('already-exists','Statement line has already been matched.');
  const bank=await db.doc('bank_accounts/'+statement.get('bankAccountId')).get();
  if(!bank.exists)fail('failed-precondition','Linked bank account is missing.');
  const journalLine=(journal.get('lines')||[])[lineIndex];
