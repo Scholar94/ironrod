@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#142b24"><title>SEGUN SUCCESS | Accounting Control Centre</title>
+<link rel="stylesheet" href="src/finance.css">
+</head>
+<body>
+<header class="head">
+ <div><strong>SEGUN SUCCESS</strong><small>ACCOUNTING & BANK RECONCILIATION</small></div>
+ <a href="index.html">← Back to Business Suite</a>
+</header>
+<main class="wrap">
+ <section class="panel" id="config-panel">
+  <h1>Connect your Firebase project</h1>
+  <p class="muted">Use the same Firebase web app configuration as the main business application. The Firebase web API key is designed to be public; never paste a service-account private key here.</p>
+  <form id="config-form" class="grid">
+   <label>API key<input name="apiKey" required></label>
+   <label>Auth domain<input name="authDomain" placeholder="your-project.firebaseapp.com" required></label>
+   <label>Project ID<input name="projectId" required></label>
+   <label>App ID<input name="appId" required></label>
+   <label>Messaging sender ID<input name="messagingSenderId"></label>
+   <button class="primary">Connect project</button>
+  </form>
+  <button id="forget-config" class="quiet" type="button">Clear saved project configuration</button>
+ </section>
+ <section class="panel hidden" id="login-panel">
+  <div class="row"><div><h1>Finance sign-in</h1><p class="muted">Sign in with an existing authorised business staff account.</p></div><button id="change-config" class="quiet">Change Firebase project</button></div>
+  <form id="login-form" class="grid">
+   <label>Email<input type="email" name="email" autocomplete="username" required></label>
+   <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+   <button class="primary">Sign in</button>
+  </form>
+  <p id="login-error" class="error"></p>
+ </section>
+ <section class="hidden" id="app-panel">
+  <div class="welcome row"><div><h1>Accounting Control Centre</h1><p id="signed-user" class="muted"></p></div><button id="logout" class="quiet">Sign out</button></div>
+  <div class="notice"><strong>Important:</strong> This console posts double-entry journals through trusted Cloud Functions. Configure and test Firebase first. Do not enter opening balances until they have been reconciled to supporting records.</div>
+  <section class="panel">
+   <div class="row"><div><h2>1. Initialise chart of accounts</h2><p class="muted">Creates the standard NGN chart only where accounts do not already exist. Existing account customisations are preserved.</p></div><button id="init-accounts" class="primary">Initialise accounts</button></div>
+   <p id="init-result" class="muted"></p>
+  </section>
+  <section class="panel">
+   <h2>2. Financial statements</h2>
+   <form id="reports-form" class="grid">
+    <label>Period start<input type="date" name="startDate" required></label>
+    <label>Period end<input type="date" name="endDate" required></label>
+    <button class="primary">Generate statements</button>
+   </form>
+   <div id="report-output"></div>
+  </section>
+  <section class="panel">
+   <h2>3. Opening balances</h2>
+   <p class="muted">Enter balanced journal lines as JSON. Debits must equal credits. Use the account codes shown in the chart of accounts.</p>
+   <form id="opening-form">
+    <label>Opening date<input type="date" name="date" required></label>
+    <label>Memo<input name="memo" value="Verified opening balances" required></label>
+    <label>Journal lines (JSON)<textarea name="lines" rows="7" spellcheck="false">[
+  {"accountCode":"1010","debit":0,"credit":0,"memo":"Bank opening balance"},
+  {"accountCode":"3000","debit":0,"credit":0,"memo":"Opening capital"}
+]</textarea></label>
+    <button class="primary">Post opening balance journal</button>
+   </form>
+   <p class="muted" id="opening-result"></p>
+  </section>
+  <section class="panel">
+   <h2>4. Bank accounts</h2>
+   <form id="bank-form" class="grid">
+    <label>Bank name<input name="bankName" required></label>
+    <label>Account name<input name="accountName" required></label>
+    <label>Account number (last 4 digits only)<input name="accountNumberMasked" maxlength="4" pattern="[0-9]{4}" required></label>
+    <label>Linked ledger account<select name="ledgerAccountCode" required><option value="1010">1010 — Bank</option></select></label>
+    <button class="primary">Add bank account</button>
+   </form>
+   <p class="muted">Keep full bank account numbers out of this system. Use only the last four digits for identification.</p>
+   <div id="bank-list"></div>
+  </section>
+  <section class="panel">
+   <h2>5. Import bank statement (CSV)</h2>
+   <p class="muted">CSV headers should include date and amount, or date with debit and credit columns. Optional headers: reference and description. Positive amounts are deposits; negative amounts are withdrawals.</p>
+   <form id="import-form" class="grid">
+    <label>Bank account<select name="bankAccountId" id="import-bank" required></select></label>
+    <label>CSV file<input type="file" name="csv" accept=".csv,text/csv" required></label>
+    <button class="primary">Import statement rows</button>
+   </form>
+   <p id="import-result" class="muted"></p>
+  </section>
+  <section class="panel">
+   <h2>6. Reconcile bank account</h2>
+   <form id="reconcile-form" class="grid">
+    <label>Bank account<select name="bankAccountId" id="reconcile-bank" required></select></label>
+    <label>Statement start<input type="date" name="startDate" required></label>
+    <label>Statement end<input type="date" name="endDate" required></label>
+    <label>Statement opening balance (₦)<input type="number" name="statementOpeningBalance" step="0.01"></label>
+    <label>Statement closing balance (₦)<input type="number" name="statementClosingBalance" step="0.01"></label>
+    <button class="primary">Run reconciliation</button>
+   </form>
+   <div id="reconcile-result"></div>
+  </section>
+  <section class="panel">
+   <h2>7. Recent reconciliation reports</h2>
+   <button id="refresh-reconciliations" class="quiet">Refresh reports</button>
+   <div id="reconciliation-list"></div>
+  </section>
+  <section class="panel">
+   <h2>8. Accounting period controls</h2>
+   <div class="grid two">
+    <form id="close-period-form">
+     <label>Close period (YYYY-MM)<input name="period" type="month" required></label>
+     <button class="primary">Close period</button>
+    </form>
+    <form id="reopen-period-form">
+     <label>Reopen period (YYYY-MM)<input name="period" type="month" required></label>
+     <label>Reason<textarea name="reason" rows="2" required></textarea></label>
+     <button class="danger">Reopen period</button>
+    </form>
+   </div>
+   <p id="period-result" class="muted"></p>
+  </section>
+  <section class="panel">
+   <h2>9. Retry a failed automatic posting</h2>
+   <form id="retry-form" class="grid">
+    <label>Source collection<select name="collection"><option>sales</option><option>purchases</option><option>expenses</option><option>payments</option><option>refunds</option><option>stock_movements</option><option>production_records</option></select></label>
+    <label>Transaction document ID<input name="id" required></label>
+    <button class="primary">Retry ledger posting</button>
+   </form>
+   <p id="retry-result" class="muted"></p>
+  </section>
+ </section>
+ <div id="toast" role="status" aria-live="polite"></div>
+</main>
+<script type="module" src="src/finance.js"></script>
+</body></html>
