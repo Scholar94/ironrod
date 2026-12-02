@@ -90,13 +90,17 @@ exports.postProductionToLedger=sourceTrigger('production_records');
 
 exports.initialiseAccounting=onCall({region:REGION},async request=>{
  const who=await actor(request,['owner']);
- const batch=db.batch();
- for(const [code,name,type,normalBalance] of L.DEFAULT_ACCOUNTS){
-  const ref=db.doc('chart_of_accounts/'+code);
-  batch.set(ref,{code,name,type,normalBalance,active:true,systemAccount:true,updatedAt:FieldValue.serverTimestamp()},{merge:true});
- }
- batch.set(db.doc('settings/accounting'),{currency:'NGN',baseCurrency:'NGN',method:'accrual',initialisedAt:FieldValue.serverTimestamp(),initialisedBy:who.uid},{merge:true});
- await batch.commit();
+ await db.runTransaction(async tx=>{
+  const refs=L.DEFAULT_ACCOUNTS.map(a=>db.doc('chart_of_accounts/'+a[0]));
+  const snaps=await Promise.all(refs.map(ref=>tx.get(ref)));
+  snaps.forEach((snap,i)=>{
+   if(!snap.exists){
+    const [code,name,type,normalBalance]=L.DEFAULT_ACCOUNTS[i];
+    tx.create(refs[i],{code,name,type,normalBalance,active:true,systemAccount:true,createdAt:FieldValue.serverTimestamp()});
+   }
+  });
+  tx.set(db.doc('settings/accounting'),{currency:'NGN',baseCurrency:'NGN',method:'accrual',initialisedAt:FieldValue.serverTimestamp(),initialisedBy:who.uid},{merge:true});
+ });
  return {success:true,accounts:L.DEFAULT_ACCOUNTS.length,currency:'NGN'};
 });
 
