@@ -22,7 +22,7 @@
 - Product/customer/supplier/expense workflows.
 - POS stock validation, concurrent sales and duplicate retries.
 - Part payments and outstanding balances.
-- Cloud Functions deployment, source-to-journal posting for all supported document types, idempotency and failed-posting retry.
+- Cloud Functions deployment, source-to-journal posting for all supported document types, including supplier returns, idempotency and failed-posting retry.
 - Journal balance, reversals, opening balances, trial balance, period P&L and balance sheet against known fixtures.
 - Bank CSV import, duplicate rows, unique/ambiguous matches, manual match audit trail, outstanding items and statement opening/closing variance.
 - Accounting period closing, blocked pending postings, required reviewed reconciliations for each active bank account, owner-only reopening and retry after reopening.
