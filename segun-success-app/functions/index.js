@@ -289,6 +289,22 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
  return {success:true,reconciliationId:reportRef.id,matchedCount:matched.length,unmatchedStatementCount:unmatchedStatement.length,unmatchedBookCount:unmatchedBooks.length,statementNet,ledgerNet,statementBalanceVariance,status:'review_required'};
 });
 
+exports.finaliseBankReconciliation=onCall({region:REGION},async request=>{
+ const who=await actor(request);
+ const {reconciliationId,reviewNote}=request.data||{};
+ if(!reconciliationId||String(reviewNote||'').trim().length<20)fail('invalid-argument','Provide a reconciliation ID and a review note of at least 20 characters.');
+ const ref=db.doc('bank_reconciliations/'+reconciliationId),snap=await ref.get();
+ if(!snap.exists)fail('not-found','Reconciliation report was not found.');
+ if(snap.get('status')!=='review_required')fail('failed-precondition','This reconciliation has already been reviewed or signed off.');
+ const unmatchedStatement=snap.get('unmatchedStatement')||[],unmatchedBooks=snap.get('unmatchedBooks')||[];
+ const variance=snap.get('statementBalanceVariance'),netDifference=Number(snap.get('bookToStatementNetDifference')||0);
+ const hasDifferences=unmatchedStatement.length>0||unmatchedBooks.length>0||(variance!==null&&variance!==undefined&&Math.abs(Number(variance))>0.01)||Math.abs(netDifference)>0.01;
+ const status=hasDifferences?'reviewed_with_outstanding_items':'reviewed';
+ await ref.set({status,reviewedBy:who.uid,reviewedAt:FieldValue.serverTimestamp(),reviewNote:String(reviewNote).trim(),reviewedOutstandingStatementCount:unmatchedStatement.length,reviewedOutstandingBookCount:unmatchedBooks.length},{merge:true});
+ await db.collection('audit_logs').add({actorUid:who.uid,action:'bank_reconciliation_reviewed',targetId:reconciliationId,status,reviewNote:String(reviewNote).trim(),createdAt:FieldValue.serverTimestamp()});
+ return {success:true,reconciliationId,status,unmatchedStatementCount:unmatchedStatement.length,unmatchedBookCount:unmatchedBooks.length};
+});
+
 exports.confirmBankMatch=onCall({region:REGION},async request=>{
  const who=await actor(request);
  const {statementLineId,journalId,lineIndex,reason}=request.data||{};
@@ -342,6 +358,14 @@ exports.closeAccountingPeriod=onCall({region:REGION},async request=>{
    if(periodKey(dt)===period&&d.get('ledgerStatus')!=='posted')pending.push({collection:collections[i],id:d.id,ledgerStatus:d.get('ledgerStatus')||'pending'});
   }));
   if(pending.length)fail('failed-precondition','Cannot close period: '+pending.length+' posted source transactions are missing ledger entries. Retry them, then close again.',{pending:pending.slice(0,100)});
+  const bankAccounts=await db.collection('bank_accounts').where('active','==',true).get();
+  const unreviewedBanks=[];
+  for(const bank of bankAccounts.docs){
+   const reports=await db.collection('bank_reconciliations').where('bankAccountId','==',bank.id).get();
+   const periodReports=reports.docs.filter(r=>{const d=r.get('endDate');return d&&periodKey(d.toDate())===period;});
+   if(!periodReports.some(r=>['reviewed','reviewed_with_outstanding_items'].includes(r.get('status'))))unreviewedBanks.push({bankAccountId:bank.id,bankName:bank.get('bankName')||''});
+  }
+  if(unreviewedBanks.length)fail('failed-precondition','Cannot close period until every active bank account has a reviewed reconciliation for the period.',{unreviewedBanks});
   const journals=await db.collection('journal_entries').where('period','==',period).where('status','==','Posted').get();
   let debit=0,credit=0,invalid=[];
   journals.forEach(d=>{
