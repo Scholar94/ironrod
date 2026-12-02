@@ -42,6 +42,8 @@ jobs:
           npm test --prefix segun-success-app/functions
       - name: Check finance console module syntax
         run: node --input-type=module --check < segun-success-app/src/finance.js
+      - name: Check Apps Script accounting gateway syntax
+        run: node --input-type=commonjs --check < segun-success-app/accounting-apps-script/Code.gs
       - name: Run static smoke tests
         run: node segun-success-app/tests/smoke.mjs
       - name: Stage static Pages site without backend dependencies
