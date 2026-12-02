@@ -84,10 +84,10 @@ function buildPayment(doc) {
   const direction=String(doc.direction||doc.type||'received').toLowerCase();
   const bank=accountForSettlement(doc.paymentMethod);
   if(['received','receipt','customer_receipt','in'].includes(direction)) return normaliseLines([
-    line(bank,amount,0,'Customer payment received'),line(ACCOUNT.RECEIVABLES,0,amount,'Receivable settled')
+    line(bank,amount,0,'Payment received'),line(String(doc.counterAccountCode||ACCOUNT.RECEIVABLES),0,amount,'Receivable or other source settled')
   ]);
   if(['paid','payment','supplier_payment','out'].includes(direction)) return normaliseLines([
-    line(ACCOUNT.PAYABLES,amount,0,'Supplier payment'),line(bank,0,amount,'Bank/cash paid')
+    line(String(doc.counterAccountCode||ACCOUNT.PAYABLES),amount,0,'Payable or expense settled'),line(bank,0,amount,'Bank/cash paid')
   ]);
   throw new Error('Payment direction must be received or paid.');
 }
