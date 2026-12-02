@@ -10,7 +10,7 @@ const REGION='europe-west1';
 const ROLE_ALLOW=['owner','manager','accountant'];
 const SOURCE_BUILDERS={
  sales:L.buildSale,purchases:L.buildPurchase,expenses:L.buildExpense,
- payments:L.buildPayment,refunds:L.buildRefund,stock_movements:L.buildStockMovement,
+ payments:L.buildPayment,refunds:L.buildRefund,supplier_returns:L.buildSupplierReturn,stock_movements:L.buildStockMovement,
  production_records:L.buildProduction
 };
 function fail(code,message){throw new HttpsError(code,message);}
@@ -56,7 +56,7 @@ async function postSource(collection,id,data){
   }
   if(collection==='expenses'){const expense=accounts.get(String(data.expenseAccountCode||L.ACCOUNT.OPERATING_EXPENSE));if(!expense||expense.type!=='expense'||expense.active===false)throw new Error('Expense account must be an active expense account.');}
   const inventoryCode=String(data.inventoryAccountCode||(collection==='refunds'?L.ACCOUNT.FINISHED_GOODS:L.ACCOUNT.RAW_MATERIALS));
-  if(['sales','purchases','refunds','stock_movements'].includes(collection)){const inventory=accounts.get(inventoryCode);if(!inventory||inventory.type!=='asset'||inventory.active===false)throw new Error('Inventory account must be an active asset account.');}
+  if(['sales','purchases','refunds','supplier_returns','stock_movements'].includes(collection)){const inventory=accounts.get(inventoryCode);if(!inventory||inventory.type!=='asset'||inventory.active===false)throw new Error('Inventory account must be an active asset account.');}
   if(collection==='production_records'){for(const code of [L.ACCOUNT.RAW_MATERIALS,L.ACCOUNT.FINISHED_GOODS]){const inventory=accounts.get(code);if(!inventory||inventory.type!=='asset'||inventory.active===false)throw new Error('Production inventory accounts must be active assets.');}}
   if(['sales','purchases','expenses','payments','refunds'].includes(collection)){const bank=accounts.get(settlementLedgerCode(data));if(!bank||bank.type!=='asset'||bank.active===false)throw new Error('Cash/bank settlement account must be an active asset account.');}
   if(collection==='payments'){const direction=String(data.direction||data.type||'received').toLowerCase();const outgoing=['paid','payment','supplier_payment','out'].includes(direction);const counter=accounts.get(String(data.counterAccountCode||(outgoing?L.ACCOUNT.PAYABLES:L.ACCOUNT.RECEIVABLES)));if(!counter||counter.active===false)throw new Error('Payment counter account is missing or inactive.');}
@@ -92,6 +92,7 @@ exports.postPurchasesToLedger=sourceTrigger('purchases');
 exports.postExpensesToLedger=sourceTrigger('expenses');
 exports.postPaymentsToLedger=sourceTrigger('payments');
 exports.postRefundsToLedger=sourceTrigger('refunds');
+exports.postSupplierReturnsToLedger=sourceTrigger('supplier_returns');
 exports.postStockMovementsToLedger=sourceTrigger('stock_movements');
 exports.postProductionToLedger=sourceTrigger('production_records');
 
@@ -422,6 +423,7 @@ exports.postFinancialDocument=onCall({region:REGION},async request=>{
   expenses:['approved','completed','paid','posted'],
   payments:['received','completed','paid','approved','posted'],
   refunds:['approved','completed','paid','refunded','posted'],
+  supplier_returns:['approved','received','completed','posted'],
   stock_movements:['approved','completed','adjusted','posted'],
   production_records:['completed','approved','produced','posted']
  };
@@ -445,7 +447,7 @@ exports.postFinancialDocument=onCall({region:REGION},async request=>{
   dt=dateOf(postData);await assertOpenPeriod(dt);posting=SOURCE_BUILDERS[collection](postData);
   const accounts=await getAccounts();
   for(const line of posting.lines){const account=accounts.get(line.accountCode);if(!account||account.active===false||!['asset','liability','equity','income','contra_income','expense'].includes(account.type))throw new Error('Missing or inactive ledger account '+line.accountCode+'.');}
-  if(['sales','purchases','refunds','stock_movements'].includes(collection)){const code=String(postData.inventoryAccountCode||(collection==='refunds'?L.ACCOUNT.FINISHED_GOODS:L.ACCOUNT.RAW_MATERIALS));const account=accounts.get(code);if(!account||account.type!=='asset'||account.active===false)throw new Error('Inventory account must be an active asset account.');}
+  if(['sales','purchases','refunds','supplier_returns','stock_movements'].includes(collection)){const code=String(postData.inventoryAccountCode||(collection==='refunds'?L.ACCOUNT.FINISHED_GOODS:L.ACCOUNT.RAW_MATERIALS));const account=accounts.get(code);if(!account||account.type!=='asset'||account.active===false)throw new Error('Inventory account must be an active asset account.');}
   if(['sales','purchases','expenses','payments','refunds'].includes(collection)){const account=accounts.get(settlementLedgerCode(postData));if(!account||account.type!=='asset'||account.active===false)throw new Error('Cash/bank settlement account must be an active asset account.');}
   if(collection==='expenses'){const account=accounts.get(String(postData.expenseAccountCode||L.ACCOUNT.OPERATING_EXPENSE));if(!account||account.type!=='expense'||account.active===false)throw new Error('Expense account must be an active expense account.');}
  }catch(e){fail('failed-precondition','Transaction cannot be posted: '+String(e.message||e));}
