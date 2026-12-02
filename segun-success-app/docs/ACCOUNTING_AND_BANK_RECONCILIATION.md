@@ -9,7 +9,7 @@ This package adds a server-authoritative accounting layer and a separate finance
 - Automatic postings for sales, purchases, expenses, payments, refunds, stock adjustments and block-production cost transfers.
 - Deterministic journal IDs to prevent duplicate journal posting when Firestore triggers retry.
 - Append-only journal entries; direct client creation, editing and deletion are denied by Firestore rules.
-- Source documents record `ledgerStatus`, `ledgerJournalId`, `ledgerPeriod` and any posting error.
+- Source documents record `ledgerStatus`, `ledgerJournalId`, `ledgerPeriod` and any posting error. The Finance Control Centre also provides a controlled **Post an approved transaction** action for existing completed/approved source records.
 - Opening balance journal, reversal journal and failed-posting retry.
 - Cumulative trial balance, selected-period income statement, balance sheet and cash/bank movement summary.
 - Bank account to ledger account mapping, CSV statement import, duplicate detection, conservative automatic matching, audited manual matching and accountant sign-off.
@@ -114,7 +114,7 @@ The `firebase.json` file is in this folder.
 ## Important controls and limitations
 
 - Journals are append-only from the browser. Corrections should use a reversal and a new corrected source transaction.
-- The posting trigger runs when source records are marked Posted. If a source record is missing required fields or accounts, it is marked with a posting error; it is not silently omitted.
+- The posting trigger runs when source records are marked `Posted`. For an existing `Completed`, `Paid`, `Received`, `Approved`, `Refunded`, `Adjusted` or `Produced` record, use the finance console's **Validate and post transaction** action; the callable accepts only the approved statuses for that collection and validates the journal before changing the source record to `Posted`. If a source record is missing required fields or accounts, it is marked with a posting error; it is not silently omitted.
 - The accounting functions use the explicit fields listed above. If the existing POS/purchase/expense screens store different field names or use a different status label, map those fields before enabling live posting. Do not assume the current records are compatible without checking them.
 - The trial balance is cumulative through the report end date. The income statement is for the selected period. The balance sheet is cumulative through the end date and includes accumulated earnings. The cash/bank figure is a movement summary, not a full indirect cash-flow statement.
 - Bank reconciliation status is `review_required` until an accountant has reviewed the outstanding items. No automatic write-off or unexplained balancing adjustment is created.
