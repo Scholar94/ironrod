@@ -17,7 +17,7 @@ function doGet(){return out({ok:true,service:'SEGUN SUCCESS accounting gateway',
 function doPost(e){
  try{
   const body=JSON.parse(e.postData.contents||'{}'), user=authorise_(body.idToken);
-  const p=body.payload||{};
+  const p=body.payload||body;
   const result=dispatch_(String(body.action||''),p,user);
   return out({success:true,data:result});
  }catch(err){return out({success:false,error:String(err.message||err)});}
@@ -152,7 +152,7 @@ function driveFolder_(){
 function driveStatus_(u){requireOwner_(u);const f=driveFolder_();return {connected:true,folderId:f.getId(),folderName:f.getName(),folderUrl:f.getUrl(),projectId:project_()};}
 function uploadDriveFile_(p,u){
  if(!['owner','manager','accountant'].includes(u.role))throw new Error('Your role cannot upload business documents.');
- const name=String(p.fileName||'').replace(/[\\\\\\/:*?"<>|]/g,'_').trim().slice(0,180),mime=String(p.mimeType||'application/octet-stream'),data=String(p.data||'');
+ const name=String(p.fileName||'').replaceAll('\\','_').replaceAll('/','_').replaceAll(':','_').replaceAll('*','_').replaceAll('?','_').replaceAll('"','_').replaceAll('<','_').replaceAll('>','_').replaceAll('|','_').trim().slice(0,180),mime=String(p.mimeType||'application/octet-stream'),data=String(p.data||'');
  if(!name||!data)throw new Error('Choose a file to upload.');
  if(data.length>11200000)throw new Error('File exceeds the 8 MB upload limit.');
  const bytes=Utilities.base64Decode(data),blob=Utilities.newBlob(bytes,mime,name),root=driveFolder_();
