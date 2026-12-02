@@ -402,12 +402,12 @@ exports.postFinancialDocument=onCall({region:REGION},async request=>{
  if(!SOURCE_BUILDERS[collection]||!id)fail('invalid-argument','Choose a supported source collection and transaction document ID.');
  const allowed={
   sales:['completed','paid','approved','posted'],
-  purchases:['received','completed','approved','posted'],
-  expenses:['approved','paid','posted'],
+  purchases:['received','completed','approved','paid','posted'],
+  expenses:['approved','completed','paid','posted'],
   payments:['received','completed','paid','approved','posted'],
-  refunds:['approved','completed','paid','posted'],
-  stock_movements:['approved','completed','posted'],
-  production_records:['completed','approved','posted']
+  refunds:['approved','completed','paid','refunded','posted'],
+  stock_movements:['approved','completed','adjusted','posted'],
+  production_records:['completed','approved','produced','posted']
  };
  const ref=db.doc(collection+'/'+id),snap=await ref.get();
  if(!snap.exists)fail('not-found','Source transaction was not found.');
