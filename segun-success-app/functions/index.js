@@ -43,9 +43,9 @@ async function postSource(collection,id,data){
  const builder=SOURCE_BUILDERS[collection];if(!builder) return;
  if(data.status!=='Posted'||data.ledgerStatus==='posted'||(data.ledgerStatus==='error'&&!data.retryLedger)) return;
  const ref=db.doc(collection+'/'+id),journalRef=db.doc('journal_entries/src_'+collection+'_'+id);
- const dt=dateOf(data);const period=periodKey(dt);
- let posting;
+ let dt,period,posting;
  try{
+  dt=dateOf(data);period=periodKey(dt);
   posting=builder(data);
   const accounts=await getAccounts();
   posting=L.normaliseLines(posting.lines);
@@ -333,7 +333,7 @@ exports.closeAccountingPeriod=onCall({region:REGION},async request=>{
   if(snapshots.some(s=>s.size===5000))fail('resource-exhausted','A source collection has 5,000 or more posted records. Reconcile the source data before closing.');
   const pending=[];
   snapshots.forEach((snap,i)=>snap.forEach(d=>{
-   let dt;try{dt=dateOf(d.data());}catch(_){return;}
+   let dt;try{dt=dateOf(d.data());}catch(_){pending.push({collection:collections[i],id:d.id,ledgerStatus:'invalid_date'});return;}
    if(periodKey(dt)===period&&d.get('ledgerStatus')!=='posted')pending.push({collection:collections[i],id:d.id,ledgerStatus:d.get('ledgerStatus')||'pending'});
   }));
   if(pending.length)fail('failed-precondition','Cannot close period: '+pending.length+' posted source transactions are missing ledger entries. Retry them, then close again.',{pending:pending.slice(0,100)});
