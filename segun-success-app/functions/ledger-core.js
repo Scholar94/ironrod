@@ -100,7 +100,7 @@ function buildRefund(doc) {
   const lines=[line(ACCOUNT.SALES_RETURNS,net,0,'Sales refund')];
   if(tax) lines.push(line(ACCOUNT.OUTPUT_VAT, tax,0,'Output VAT reversal'));
   lines.push(line(accountForSettlement(doc.refundMethod||doc.paymentMethod),0,total,'Refund paid'));
-  if(cogs){lines.push(line(ACCOUNT.FINISHED_GOODS,cogs,0,'Returned inventory'));lines.push(line(ACCOUNT.COGS,0,cogs,'Reverse cost of goods sold'));}
+  if(cogs){lines.push(line(String(doc.inventoryAccountCode||ACCOUNT.FINISHED_GOODS),cogs,0,'Returned inventory'));lines.push(line(ACCOUNT.COGS,0,cogs,'Reverse cost of goods sold'));}
   return normaliseLines(lines);
 }
 function buildStockMovement(doc) {
