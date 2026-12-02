@@ -36,6 +36,7 @@ service cloud.firestore {
   match /uploaded_files/{id}{allow read:if activeUser();allow create:if activeUser()&&request.resource.data.createdBy==request.auth.uid;allow update,delete:if isManager();}
   match /settings/{id}{allow read:if activeUser();allow create,update:if isOwner();allow delete:if false;}
   match /refunds/{id}{allow read:if isSales()||isAccountant();allow create:if isManager()&&validAuditFields()&&noLedgerSystemFields();allow update,delete:if false;}
+  match /supplier_returns/{id}{allow read:if isInventory()||isAccountant();allow create:if (isInventory()||isManager())&&validAuditFields()&&noLedgerSystemFields();allow update:if isManager()&&resource.data.status!='Posted'&&ledgerFieldsUnchanged();allow delete:if false;}
   match /chart_of_accounts/{id}{allow read:if isAccountant();allow create,update:if isOwner();allow delete:if false;}
   match /bank_accounts/{id}{allow read:if isAccountant();allow create,update:if isManager();allow delete:if false;}
   match /bank_statement_lines/{id}{allow read:if isAccountant();allow create,update,delete:if false;}
