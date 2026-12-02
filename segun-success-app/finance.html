@@ -179,9 +179,11 @@
     <button id="drive-backup" class="primary" type="button">Create backup now</button>\n    <button id="drive-install-triggers" class="quiet" type="button">Install scheduled tasks</button>
     <button id="drive-list-backups" class="quiet" type="button">Refresh backup list</button>
     <button id="drive-restore-test" class="quiet" type="button">Run backup & restore test</button>
+    <button id="drive-audit-collections" class="quiet" type="button">Audit Firestore collections</button>
    </div>
    <p id="drive-status" class="muted" aria-live="polite"></p>
    <div id="drive-backup-list"></div>
+   <div id="drive-audit-results"></div>
    <form id="drive-restore-form" class="grid">
     <label>Backup file ID<input name="fileId" required placeholder="Paste a backup file ID from the list"></label>
     <label>Type RESTORE CREATE-ONLY to confirm<input name="confirmation" required autocomplete="off" placeholder="RESTORE CREATE-ONLY"></label>
