@@ -77,7 +77,7 @@ function restoreBackupCreateOnly(fileId) {
       const url='https://firestore.googleapis.com/v1/'+doc.name+'?currentDocument.exists=false';
       const res=UrlFetchApp.fetch(url,{method:'patch',contentType:'application/json',payload:JSON.stringify({fields:doc.fields||{}}),headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});
       if(res.getResponseCode()>=200&&res.getResponseCode()<300) created++;
-      else if(res.getResponseCode()===409||res.getResponseCode()===400) skipped++;
+      else if(res.getResponseCode()===409||(res.getResponseCode()===400&&JSON.parse(res.getContentText()||'{}').error?.status==='FAILED_PRECONDITION')) skipped++;
       else throw new Error('Restore stopped at '+doc.name+': '+res.getContentText().slice(0,400));
     });
   });
