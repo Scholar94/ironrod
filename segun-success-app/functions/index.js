@@ -227,8 +227,8 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
  const ledgerNet=Number(books.reduce((s,b)=>s+b.amount,0).toFixed(2));
  const reportRef=db.collection('bank_reconciliations').doc();
  const batch=db.batch();
- matched.forEach(m=>batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'matched',matchedJournalId:m.journalId,reconciliationId:reportRef.id,matchedAt:FieldValue.serverTimestamp()}));\n unmatchedStatement.forEach(m=>batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'unmatched',reconciliationId:reportRef.id}));
- batch.create(reportRef,{bankAccountId,bankName:account.get('bankName')||'',startDate:asTimestamp(start),endDate:asTimestamp(end),statementClosingBalance:Number.isFinite(Number(statementClosingBalance))?Number(statementClosingBalance):null,statementNet,ledgerNet,matchedCount:matched.length,unmatchedStatement,unmatchedBooks,matched,status:'review_required',createdBy:who.uid,createdAt:FieldValue.serverTimestamp(),reviewNote:'Review all unmatched and ambiguous items. No automatic adjustment journal was created.'});
+  matched.forEach(m=>batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'matched',matchedJournalId:m.journalId,reconciliationId:reportRef.id,matchedAt:FieldValue.serverTimestamp()}));
+  unmatchedStatement.forEach(m=>batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'unmatched',reconciliationId:reportRef.id}));
  await batch.commit();
  return {success:true,reconciliationId:reportRef.id,matchedCount:matched.length,unmatchedStatementCount:unmatchedStatement.length,unmatchedBookCount:unmatchedBooks.length,statementNet,ledgerNet,status:'review_required'};
 });
@@ -236,7 +236,7 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
 exports.closeAccountingPeriod=onCall({region:REGION},async request=>{
  const who=await actor(request,['owner','manager']);
  const {period}=request.data||{};
- if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(period||'')))fail('invalid-argument','Period must use YYYY-MM.');
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(period||'')))fail('invalid-argument','Period must use YYYY-MM.');
  const [year,month]=period.split('-').map(Number),start=new Date(Date.UTC(year,month-1,1)),end=new Date(Date.UTC(year,month,1));
  const [sales,purchases,expenses,payments,refunds,stock,production]=await Promise.all(['sales','purchases','expenses','payments','refunds','stock_movements','production_records'].map(c=>db.collection(c).where('status','==','Posted').where('ledgerPeriod','==',period).get()));
  const pending=[];
