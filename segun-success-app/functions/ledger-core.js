@@ -34,7 +34,10 @@ function normaliseLines(lines) {
   return {lines:result,totalDebit:debit,totalCredit:credit};
 }
 function accountForSettlement(method) {
-  return ['bank','transfer','bank_transfer','pos','online','cheque','mobile_money','mobile money'].includes(String(method||'cash').toLowerCase()) ? ACCOUNT.BANK : ACCOUNT.CASH;
+  const value=String(method||'cash').toLowerCase().trim();
+  if(['bank','transfer','bank_transfer','bank transfer','bank-transfer','pos','card','online','cheque','mobile_money','mobile money'].includes(value)) return ACCOUNT.BANK;
+  if(['cash','cash_on_hand','cash on hand'].includes(value)) return ACCOUNT.CASH;
+  throw new Error('Unsupported payment method: '+value+'. Use cash or a recognised bank settlement method.');
 }
 function buildSale(doc) {
   const total=money(doc.total??doc.grandTotal??doc.amount,'Sale total');
