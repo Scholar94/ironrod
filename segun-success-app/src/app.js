@@ -9,7 +9,11 @@ async function inflateText(path) {
   return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 }
 try {
-  const source = await inflateText('./app-source.gz.b64');
+  await import(new URL('./firebase-config.js', import.meta.url));
+  let source = await inflateText('./app-source.gz.b64');
+  const placeholder = "const firebaseConfig = { apiKey: 'REPLACE_WITH_FIREBASE_API_KEY', authDomain: 'REPLACE_WITH_PROJECT.firebaseapp.com', projectId: 'REPLACE_WITH_PROJECT_ID', appId: 'REPLACE_WITH_APP_ID' };";
+  if (!source.includes(placeholder)) throw new Error('The app Firebase configuration hook could not be found.');
+  source = source.replace(placeholder, 'const firebaseConfig = window.SEGUN_SUCCESS_FIREBASE_CONFIG;');
   const moduleUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
   await import(moduleUrl);
   // Keep the object URL alive while the module is active.
