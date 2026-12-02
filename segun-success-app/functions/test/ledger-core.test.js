@@ -14,6 +14,10 @@ test('expense journals balance including accrued balance',()=>{
  const j=L.buildExpense({total:230,subtotal:200,taxAmount:30,paidAmount:100});
  assert.equal(j.totalDebit,j.totalCredit);assert.equal(j.totalDebit,230);
 });
+test('unpaid expenses remain payable unless a paid amount is supplied',()=>{
+ const j=L.buildExpense({total:100,subtotal:100});
+ assert.equal(j.lines.find(x=>x.accountCode==='2000').credit,100);
+});
 test('customer receipt and supplier payment use opposite control accounts',()=>{
  assert.equal(L.buildPayment({amount:100,direction:'received'}).lines[1].accountCode,'1100');
  assert.equal(L.buildPayment({amount:100,direction:'paid'}).lines[0].accountCode,'2000');
@@ -22,6 +26,9 @@ test('bank transfer and POS settlement methods use the bank account',()=>{
  const transfer=L.buildSale({total:100,subtotal:100,paidAmount:100,paymentMethod:'bank_transfer'});
  const pos=L.buildSale({total:100,subtotal:100,paidAmount:100,paymentMethod:'POS'});
  assert.equal(transfer.lines[0].accountCode,'1010');assert.equal(pos.lines[0].accountCode,'1010');
+});
+test('rejects unsupported payment methods rather than posting to the wrong account',()=>{
+ assert.throws(()=>L.buildSale({total:100,subtotal:100,paidAmount:100,paymentMethod:'unknown'}),/Unsupported payment method/);
 });
 test('refunds reverse revenue, VAT and COGS',()=>{
  const j=L.buildRefund({total:115,subtotal:100,taxAmount:15,costOfGoodsReversed:60});
