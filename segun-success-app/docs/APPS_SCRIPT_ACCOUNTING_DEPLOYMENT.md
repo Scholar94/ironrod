@@ -23,10 +23,11 @@ This removes the Firebase Cloud Functions dependency and therefore removes the r
 5. Replace the manifest with `accounting-apps-script/appsscript.json`.
 6. In Project Settings, change the Apps Script project's Google Cloud Platform project to the **same Firebase/Google Cloud project number** recorded in Step 1. This ensures the OAuth token is issued in the project that owns Firestore.
 7. In Apps Script **Project Settings → Script Properties**, add:
-   - `FIREBASE_PROJECT_ID` = your Firebase project ID (not its display name)
+   - `FIREBASE_PROJECT_ID` = `ironrod-48f21`
    - `FIREBASE_WEB_API_KEY` = the Web API key from Firebase project settings
+   - The first Drive connection creates `DRIVE_BACKUP_FOLDER_ID` automatically; do not set it manually.
 8. Save the project. Select `installAccountingTrigger` and run it once in the editor if you want to install the posting trigger directly. The Finance Control Centre can also install both scheduled triggers after deployment.
-9. Select `doGet` and run it once if the editor asks for authorisation. The first authorisation may require reviewing the OAuth consent screen for the linked Google Cloud project.
+9. Select `doGet` and run it once if the editor asks for authorisation. The first authorisation must include the Google Drive scope as well as Firestore access. Approve the requested permissions using the business owner's account.
 
 ## 3. Deploy the Web App
 
