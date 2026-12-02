@@ -241,20 +241,24 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
  if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||start>end)fail('invalid-argument','Invalid statement date range.');
  const account=await db.doc('bank_accounts/'+bankAccountId).get();
  if(!account.exists||account.get('active')===false)fail('failed-precondition','Bank account is unavailable.');
- const code=account.get('ledgerAccountCode');
- const linked=await db.doc('chart_of_accounts/'+code).get();
+ const code=account.get('ledgerAccountCode'),linked=await db.doc('chart_of_accounts/'+code).get();
  if(!linked.exists||linked.get('type')!=='asset'||linked.get('active')===false)fail('failed-precondition','Bank account must link to an active asset account.');
  const linkedBanks=await db.collection('bank_accounts').where('ledgerAccountCode','==',code).where('active','==',true).get();
  if(linkedBanks.size!==1||linkedBanks.docs[0].id!==bankAccountId)fail('failed-precondition','Each active bank account must have its own unique ledger account code.');
- const [lineSnap,journalSnap]=await Promise.all([
+ const [lineSnap,journalSnap,openingSnap]=await Promise.all([
   db.collection('bank_statement_lines').where('bankAccountId','==',bankAccountId).where('date','>=',asTimestamp(start)).where('date','<=',asTimestamp(end)).get(),
-  db.collection('journal_entries').where('status','==','Posted').where('date','>=',asTimestamp(new Date(start.getTime()-3*86400000))).where('date','<=',asTimestamp(new Date(end.getTime()+3*86400000))).limit(5000).get()
+  db.collection('journal_entries').where('status','==','Posted').where('date','>=',asTimestamp(new Date(start.getTime()-3*86400000))).where('date','<=',asTimestamp(new Date(end.getTime()+3*86400000))).limit(5000).get(),
+  db.collection('journal_entries').where('status','==','Posted').where('date','<',asTimestamp(start)).limit(5000).get()
  ]);
- if(journalSnap.size===5000)fail('resource-exhausted','Too many ledger entries; reconcile a shorter period.');
+ if(journalSnap.size===5000||openingSnap.size===5000)fail('resource-exhausted','The bank reconciliation range or opening ledger history exceeds 5,000 journal entries. Reconcile a smaller period or archive reviewed history.');
  const books=[];
  journalSnap.forEach(d=>(d.get('lines')||[]).forEach((line,i)=>{
   if(line.accountCode===code)books.push({journalId:d.id,lineIndex:i,date:d.get('date').toDate(),amount:Number((Number(line.debit||0)-Number(line.credit||0)).toFixed(2)),reference:String(d.get('sourceReference')||d.get('sourceId')||''),memo:d.get('memo')||''});
  }));
+ let ledgerOpeningBalance=0;
+ openingSnap.forEach(d=>(d.get('lines')||[]).forEach(line=>{if(line.accountCode===code)ledgerOpeningBalance+=Number(line.debit||0)-Number(line.credit||0);}));
+ ledgerOpeningBalance=Number(ledgerOpeningBalance.toFixed(2));
+ const periodBooks=books.filter(x=>x.date>=start&&x.date<=end);
  const used=new Set(),matched=[],unmatchedStatement=[],unmatchedBooks=[];
  const indexRefs=books.map(x=>db.doc('bank_match_index/'+x.journalId+'_'+x.lineIndex));
  for(let i=0;i<indexRefs.length;i+=300){
@@ -273,22 +277,26 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
    matched.push({statementLineId:doc.id,journalId:chosen.journalId,lineIndex:chosen.lineIndex,amount:row.amount,statementDate:dt.toISOString(),ledgerDate:chosen.date.toISOString()});
   }else unmatchedStatement.push({statementLineId:doc.id,amount:row.amount,date:dt.toISOString(),reason:candidates.length?'ambiguous_candidates':'no_unique_match'});
  }
- books.forEach(x=>{if(x.date>=start&&x.date<=end&&!used.has(x.journalId+':'+x.lineIndex))unmatchedBooks.push({journalId:x.journalId,lineIndex:x.lineIndex,amount:x.amount,date:x.date.toISOString(),memo:x.memo});});
- const statementNet=Number(rows.reduce((sum,d)=>sum+d.get('amount'),0).toFixed(2));
- const ledgerNet=Number(unmatchedBooks.reduce((sum,x)=>sum+x.amount,0).toFixed(2));
+ periodBooks.forEach(x=>{if(!used.has(x.journalId+':'+x.lineIndex))unmatchedBooks.push({journalId:x.journalId,lineIndex:x.lineIndex,amount:x.amount,date:x.date.toISOString(),memo:x.memo});});
+ const statementNet=Number(lineSnap.docs.reduce((sum,d)=>sum+Number(d.get('amount')||0),0).toFixed(2));
+ const ledgerNet=Number(periodBooks.reduce((sum,x)=>sum+x.amount,0).toFixed(2));
  const opening=statementOpeningBalance===undefined||statementOpeningBalance===null?null:Number(statementOpeningBalance);
  const closing=statementClosingBalance===undefined||statementClosingBalance===null?null:Number(statementClosingBalance);
- if((opening!==null&&!Number.isFinite(opening))||(closing!==null&&!Number.isFinite(closing)))fail('invalid-argument','Statement opening and closing balances must be valid numbers.');
- const statementBalanceVariance=opening===null||closing===null?null:Number((closing-opening-statementNet).toFixed(2));
+ if(opening===null||closing===null||!Number.isFinite(opening)||!Number.isFinite(closing))fail('invalid-argument','Statement opening and closing balances are required and must be valid numbers.');
+ const ledgerClosingBalance=Number((ledgerOpeningBalance+ledgerNet).toFixed(2));
+ const statementBalanceVariance=Number((closing-opening-statementNet).toFixed(2));
+ const openingBalanceDifference=Number((opening-ledgerOpeningBalance).toFixed(2));
+ const closingBalanceDifference=Number((closing-ledgerClosingBalance).toFixed(2));
  const reportRef=db.collection('bank_reconciliations').doc(),batch=db.batch();
  matched.forEach(m=>{
-  batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'matched',matchedJournalId:m.journalId,reconciliationId:reportRef.id,matchedAt:FieldValue.serverTimestamp()});
+  batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'matched',matchedJournalId:m.journalId,matchedLineIndex:m.lineIndex,reconciliationId:reportRef.id,matchedAt:FieldValue.serverTimestamp()});
   batch.create(db.doc('bank_match_index/'+m.journalId+'_'+m.lineIndex),{journalId:m.journalId,lineIndex:m.lineIndex,statementLineId:m.statementLineId,bankAccountId,reconciliationId:reportRef.id,matchedBy:'automatic',createdAt:FieldValue.serverTimestamp()});
  });
  unmatchedStatement.forEach(m=>batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'unmatched',reconciliationId:reportRef.id}));
- batch.create(reportRef,{bankAccountId,bankName:account.get('bankName')||'',startDate:asTimestamp(start),endDate:asTimestamp(end),statementOpeningBalance:opening,statementClosingBalance:closing,statementNet,ledgerNet,bookToStatementNetDifference:Number((ledgerNet-statementNet).toFixed(2)),statementBalanceVariance,matchedCount:matched.length,unmatchedStatement,unmatchedBooks,matched,status:'review_required',createdBy:who.uid,createdAt:FieldValue.serverTimestamp(),reviewNote:'Review all unmatched and ambiguous items. No automatic adjustment journal was created.'});
+ batch.create(reportRef,{bankAccountId,bankName:account.get('bankName')||'',startDate:asTimestamp(start),endDate:asTimestamp(end),statementOpeningBalance:opening,statementClosingBalance:closing,ledgerOpeningBalance,ledgerClosingBalance,openingBalanceDifference,closingBalanceDifference,statementNet,ledgerNet,bookToStatementNetDifference:Number((ledgerNet-statementNet).toFixed(2)),statementBalanceVariance,matchedCount:matched.length,unmatchedStatement,unmatchedBooks,matched,status:'review_required',createdBy:who.uid,createdAt:FieldValue.serverTimestamp(),reviewNote:'Review all unmatched and balance differences. No automatic adjustment journal was created.'});
  await batch.commit();
- return {success:true,reconciliationId:reportRef.id,matchedCount:matched.length,unmatchedStatementCount:unmatchedStatement.length,unmatchedBookCount:unmatchedBooks.length,statementNet,ledgerNet,statementBalanceVariance,status:'review_required'};
+ await db.collection('audit_logs').add({actorUid:who.uid,action:'bank_reconciliation_created',targetId:reportRef.id,bankAccountId,matchedCount:matched.length,unmatchedStatementCount:unmatchedStatement.length,unmatchedBookCount:unmatchedBooks.length,createdAt:FieldValue.serverTimestamp()});
+ return {success:true,reconciliationId:reportRef.id,matchedCount:matched.length,unmatchedStatementCount:unmatchedStatement.length,unmatchedBookCount:unmatchedBooks.length,statementNet,ledgerNet,ledgerOpeningBalance,ledgerClosingBalance,openingBalanceDifference,closingBalanceDifference,statementBalanceVariance,status:'review_required'};
 });
 
 exports.finaliseBankReconciliation=onCall({region:REGION},async request=>{
@@ -300,7 +308,8 @@ exports.finaliseBankReconciliation=onCall({region:REGION},async request=>{
  if(snap.get('status')!=='review_required')fail('failed-precondition','This reconciliation has already been reviewed or signed off.');
  const unmatchedStatement=snap.get('unmatchedStatement')||[],unmatchedBooks=snap.get('unmatchedBooks')||[];
  const variance=snap.get('statementBalanceVariance'),netDifference=Number(snap.get('bookToStatementNetDifference')||0);
- const hasDifferences=unmatchedStatement.length>0||unmatchedBooks.length>0||(variance!==null&&variance!==undefined&&Math.abs(Number(variance))>0.01)||Math.abs(netDifference)>0.01;
+ const openingDiff=Number(snap.get('openingBalanceDifference')||0),closingDiff=Number(snap.get('closingBalanceDifference')||0);
+ const hasDifferences=unmatchedStatement.length>0||unmatchedBooks.length>0||(variance!==null&&variance!==undefined&&Math.abs(Number(variance))>0.01)||Math.abs(netDifference)>0.01||Math.abs(openingDiff)>0.01||Math.abs(closingDiff)>0.01;
  const status=hasDifferences?'reviewed_with_outstanding_items':'reviewed';
  await ref.set({status,reviewedBy:who.uid,reviewedAt:FieldValue.serverTimestamp(),reviewNote:String(reviewNote).trim(),reviewedOutstandingStatementCount:unmatchedStatement.length,reviewedOutstandingBookCount:unmatchedBooks.length},{merge:true});
  await db.collection('audit_logs').add({actorUid:who.uid,action:'bank_reconciliation_reviewed',targetId:reconciliationId,status,reviewNote:String(reviewNote).trim(),createdAt:FieldValue.serverTimestamp()});
