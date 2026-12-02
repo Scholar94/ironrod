@@ -87,6 +87,7 @@ function dispatch_(a,p,u){
  case 'listDriveBackups':return listDriveBackups_(u);
  case 'restoreDriveBackup':return restoreDriveBackup_(p,u);
  case 'backupRestoreTest':return backupRestoreTest_(u);
+ case 'auditBackupCollections':return auditBackupCollections_(u);
  default:throw new Error('Unsupported accounting action: '+a);
  }
 }
@@ -177,6 +178,15 @@ function deserialiseBackupValue_(v){
  }
  return v;
 }
+function auditBackupCollections_(u){
+ requireOwner_(u);
+ const rows=CFG.BACKUP_COLLECTIONS.map(name=>({collection:name,count:fsList_(name).length}));
+ const total=rows.reduce((n,x)=>n+x.count,0);
+ const business=['products','customers','suppliers','sales','orders','purchases','expenses','payments','stock_movements','production_records','deliveries'];
+ const emptyBusiness=rows.filter(x=>business.indexOf(x.collection)>=0&&x.count===0).map(x=>x.collection);
+ return {projectId:project_(),checkedAt:new Date().toISOString(),collections:rows,totalDocuments:total,emptyBusinessCollections:emptyBusiness,warning:total<=1?'Only one or fewer documents were found. Confirm that the main app is writing to this same Firestore project and these exact top-level collection names.':emptyBusiness.length?'Some expected business collections are empty. Confirm whether the business has entered records in those modules.':'Counts returned for all configured collections.'};
+}
+
 function backupSnapshot_(collections){
  const snapshot={format:'segun-success-firestore-backup',version:1,projectId:project_(),createdAt:new Date().toISOString(),collections:{}},counts={};
  collections.forEach(col=>{
