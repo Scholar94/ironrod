@@ -49,7 +49,7 @@ All automatic posting triggers require the source record to be saved with `statu
 - `status`: `Posted`
 - `date`, `subtotal`, `taxAmount`, `total`
 - `paidAmount`, `costOfGoodsSold` (or `cogs`; supply an explicit zero for non-inventory sales), and `paymentMethod` whenever `paidAmount` is above zero (`cash`, `bank`, `bank_transfer`, `bank transfer`, `bank-transfer`, `transfer`, `pos`, `card`, `online`, `cheque` or `mobile_money`)
-- `costOfGoodsSold` and optional `inventoryAccountCode` (defaults to `1200`; use `1210` for finished goods when appropriate)
+- optional `inventoryAccountCode` (defaults to `1200`; use `1210` for finished goods when appropriate)
 - optional `invoiceNumber`, `createdBy` and `description`
 
 ### Purchases (`purchases/{id}`)
