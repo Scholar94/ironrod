@@ -2,7 +2,7 @@
  * SEGUN SUCCESS — Apps Script accounting gateway
  * Deploy as Web App: Execute as owner; access Anyone.
  * Script Properties: FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY.
- * Requires scopes: script.external_request, datastore, userinfo.email.
+ * Requires scopes: script.external_request, datastore, userinfo.email, drive.
  */
 const CFG = {
  REGION:'',
