@@ -192,7 +192,9 @@ function createDriveBackupCore_(u,kind){
  snapshot.backupKind=kind||'manual';
  const stamp=Utilities.formatDate(new Date(),Session.getScriptTimeZone()||'Africa/Lagos','yyyyMMdd-HHmmss');
  const name='SEGUN-SUCCESS-FIRESTORE-'+stamp+'.json';
- const file=folder.createFile(Utilities.newBlob(JSON.stringify(snapshot),'application/json',name));
+ const json=JSON.stringify(snapshot),byteCount=Utilities.newBlob(json).getBytes().length;
+ if(byteCount>45*1024*1024)throw new Error('Backup exceeds the safe 45 MB Apps Script file limit. Export/archive large collections separately before retrying.');
+ const file=folder.createFile(Utilities.newBlob(json,'application/json',name));
  file.setDescription('Private Firestore backup for '+project_()+'. Includes '+Object.keys(snapshot.collections).length+' collections.');
  const total=Object.keys(snapshot.collectionCounts).reduce((n,k)=>n+snapshot.collectionCounts[k],0);
  const meta={fileId:file.getId(),fileName:name,driveUrl:file.getUrl(),projectId:project_(),createdAt:new Date(),createdBy:u.uid,createdByEmail:u.email||'',kind:kind||'manual',collectionCounts:snapshot.collectionCounts,totalDocuments:total,status:'completed'};
