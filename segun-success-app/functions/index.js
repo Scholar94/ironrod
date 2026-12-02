@@ -368,7 +368,7 @@ exports.closeAccountingPeriod=onCall({region:REGION},async request=>{
   tx.set(periodRef,{period,status:'closing',closingBy:who.uid,closingStartedAt:FieldValue.serverTimestamp()},{merge:true});
  });
  try{
-  const collections=['sales','purchases','expenses','payments','refunds','stock_movements','production_records'];
+  const collections=['sales','purchases','expenses','payments','refunds','supplier_returns','stock_movements','production_records'];
   const snapshots=await Promise.all(collections.map(name=>db.collection(name).where('status','==','Posted').limit(5000).get()));
   if(snapshots.some(s=>s.size===5000))fail('resource-exhausted','A source collection has 5,000 or more posted records. Reconcile the source data before closing.');
   const pending=[];
