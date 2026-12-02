@@ -30,7 +30,7 @@ function periodKey(dt){return dt.getUTCFullYear()+'-'+String(dt.getUTCMonth()+1)
 function asTimestamp(dt){return Timestamp.fromDate(dt);}
 async function assertOpenPeriod(dt){
  const key=periodKey(dt);const p=await db.doc('accounting_periods/'+key).get();
- if(p.exists&&p.get('status')==='closed') throw new Error('Accounting period '+key+' is closed. Reopen it with an authorised reason before posting.');
+ if(p.exists&&p.get('status')!=='open') throw new Error('Accounting period '+key+' is '+p.get('status')+'. Reopen it with an authorised reason before posting.');
  return key;
 }
 async function getAccounts(){
@@ -54,12 +54,12 @@ async function postSource(collection,id,data){
   }
   await assertOpenPeriod(dt);
  }catch(e){
-  await ref.set({ledgerStatus:'error',ledgerError:String(e.message||e),ledgerCheckedAt:FieldValue.serverTimestamp()},{merge:true});
+  await ref.set({ledgerStatus:'error',ledgerPeriod:period,ledgerError:String(e.message||e),ledgerCheckedAt:FieldValue.serverTimestamp()},{merge:true});
   return;
  }
  await db.runTransaction(async tx=>{
   const [src,journal]=await Promise.all([tx.get(ref),tx.get(journalRef)]);
-  if(!src.exists||src.get('status')!=='Posted'||journal.exists) return;
+  if(!src.exists||src.get('status')!=='Posted'||journal.exists) return;\n  if(periodDoc.exists&&periodDoc.get('status')!=='open') throw new Error('Accounting period '+period+' is not open.');
   const current=src.data();
   if(current.ledgerStatus==='posted') return;
   tx.create(journalRef,{
@@ -69,7 +69,7 @@ async function postSource(collection,id,data){
    lines:posting.lines,totalDebit:posting.totalDebit,totalCredit:posting.totalCredit,
    status:'Posted',reversal:false,currency:'NGN',version:1
   });
-  tx.update(ref,{ledgerStatus:'posted',ledgerJournalId:journalRef.id,ledgerError:FieldValue.delete(),ledgerPostedAt:FieldValue.serverTimestamp()});
+  tx.update(ref,{ledgerStatus:'posted',ledgerJournalId:journalRef.id,ledgerError:FieldValue.delete(),ledgerPeriod:period,ledgerPostedAt:FieldValue.serverTimestamp()});
  });
 }
 function sourceTrigger(collection){
@@ -210,7 +210,7 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
   if(l.accountCode===code)books.push({journalId:d.id,lineIndex:i,date:d.get('date').toDate(),amount:Number((Number(l.debit||0)-Number(l.credit||0)).toFixed(2)),reference:String(d.get('sourceReference')||d.get('sourceId')||''),memo:d.get('memo')||''});
  }));
  const used=new Set(),matched=[],unmatchedStatement=[],unmatchedBooks=[];
- const rows=lineSnap.docs.filter(d=>d.get('status')!=='matched'&&d.get('status')!=='reconciled');
+ const rows=lineSnap.docs.filter(d=>!d.get('reconciliationId')&&d.get('status')!=='matched'&&d.get('status')!=='reconciled');
  for(const doc of rows){
   const row=doc.data(),dt=row.date.toDate();
   const candidates=books.filter(b=>!used.has(b.journalId+':'+b.lineIndex)&&Math.abs(b.amount-row.amount)<0.01&&Math.abs(b.date-dt)<=3*86400000);
@@ -225,7 +225,7 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
  const ledgerNet=Number(books.reduce((s,b)=>s+b.amount,0).toFixed(2));
  const reportRef=db.collection('bank_reconciliations').doc();
  const batch=db.batch();
- matched.forEach(m=>batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'matched',matchedJournalId:m.journalId,reconciliationId:reportRef.id,matchedAt:FieldValue.serverTimestamp()}));
+ matched.forEach(m=>batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'matched',matchedJournalId:m.journalId,reconciliationId:reportRef.id,matchedAt:FieldValue.serverTimestamp()}));\n unmatchedStatement.forEach(m=>batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'unmatched',reconciliationId:reportRef.id}));
  batch.create(reportRef,{bankAccountId,bankName:account.get('bankName')||'',startDate:asTimestamp(start),endDate:asTimestamp(end),statementClosingBalance:Number.isFinite(Number(statementClosingBalance))?Number(statementClosingBalance):null,statementNet,ledgerNet,matchedCount:matched.length,unmatchedStatement,unmatchedBooks,matched,status:'review_required',createdBy:who.uid,createdAt:FieldValue.serverTimestamp(),reviewNote:'Review all unmatched and ambiguous items. No automatic adjustment journal was created.'});
  await batch.commit();
  return {success:true,reconciliationId:reportRef.id,matchedCount:matched.length,unmatchedStatementCount:unmatchedStatement.length,unmatchedBookCount:unmatchedBooks.length,statementNet,ledgerNet,status:'review_required'};
@@ -236,7 +236,7 @@ exports.closeAccountingPeriod=onCall({region:REGION},async request=>{
  const {period}=request.data||{};
  if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(period||'')))fail('invalid-argument','Period must use YYYY-MM.');
  const [year,month]=period.split('-').map(Number),start=new Date(Date.UTC(year,month-1,1)),end=new Date(Date.UTC(year,month,1));
- const [sales,purchases,expenses,payments,refunds,stock,production]=await Promise.all(['sales','purchases','expenses','payments','refunds','stock_movements','production_records'].map(c=>db.collection(c).where('status','==','Posted').where('date','>=',asTimestamp(start)).where('date','<',asTimestamp(end)).get()));
+ const [sales,purchases,expenses,payments,refunds,stock,production]=await Promise.all(['sales','purchases','expenses','payments','refunds','stock_movements','production_records'].map(c=>db.collection(c).where('status','==','Posted').where('ledgerPeriod','==',period).get()));
  const pending=[];
  [sales,purchases,expenses,payments,refunds,stock,production].forEach((snap,i)=>snap.forEach(d=>{if(d.get('ledgerStatus')!=='posted')pending.push({collection:['sales','purchases','expenses','payments','refunds','stock_movements','production_records'][i],id:d.id,ledgerStatus:d.get('ledgerStatus')||'pending'});}));
  if(pending.length)fail('failed-precondition','Cannot close period: some posted source records are not in the ledger.',{pending:pending.slice(0,100)});
