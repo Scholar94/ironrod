@@ -12,13 +12,14 @@
 </header>
 <main class="wrap">
  <section class="panel" id="config-panel">
-  <h1>Connect your Firebase project</h1>
-  <p class="muted">Use the same Firebase web app configuration as the main business application. The Firebase web API key is designed to be public; never paste a service-account private key here.</p>
+  <h1>Connect your business accounting services</h1>
+  <p class="muted">Connect the same Firebase project used by the business app, then paste the deployed Google Apps Script Web App URL. Apps Script runs the trusted accounting operations; no Firebase Cloud Functions or Blaze billing upgrade is required. Never paste a service-account private key here.</p>
   <form id="config-form" class="grid">
    <label>API key<input name="apiKey" required></label>
    <label>Auth domain<input name="authDomain" placeholder="your-project.firebaseapp.com" required></label>
    <label>Project ID<input name="projectId" required></label>
    <label>App ID<input name="appId" required></label>
+   <label class="wide">Google Apps Script Web App URL<input name="appsScriptUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" required></label>
    <label>Messaging sender ID<input name="messagingSenderId"></label>
    <button class="primary">Connect project</button>
   </form>
@@ -35,7 +36,7 @@
  </section>
  <section class="hidden" id="app-panel">
   <div class="welcome row"><div><h1>Accounting Control Centre</h1><p id="signed-user" class="muted"></p></div><button id="logout" class="quiet">Sign out</button></div>
-  <div class="notice"><strong>Important:</strong> This console posts double-entry journals through trusted Cloud Functions. Configure and test Firebase first. Do not enter opening balances until they have been reconciled to supporting records.</div>
+  <div class="notice"><strong>Important:</strong> This console sends accounting actions to your owner-deployed Google Apps Script gateway. Do not enter opening balances until they have been reconciled to supporting records. The scheduled posting trigger must be installed in Apps Script.</div>
   <section class="panel">
    <div class="row"><div><h2>1. Initialise chart of accounts</h2><p class="muted">Creates the standard NGN chart only where accounts do not already exist. Existing account customisations are preserved.</p></div><button id="init-accounts" class="primary">Initialise accounts</button></div>
    <p id="init-result" class="muted"></p>
