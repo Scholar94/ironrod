@@ -27,6 +27,7 @@ function dateOf(d){
  return dt;
 }
 function periodKey(dt){return dt.getUTCFullYear()+'-'+String(dt.getUTCMonth()+1).padStart(2,'0');}
+function settlementLedgerCode(data){const method=String(data.refundMethod||data.paymentMethod||'cash').toLowerCase().trim();const bankMethods=['bank','transfer','bank_transfer','bank transfer','bank-transfer','pos','card','online','cheque','mobile_money','mobile money'];return String(data.refundBankLedgerAccountCode||data.bankLedgerAccountCode||(bankMethods.includes(method)?L.ACCOUNT.BANK:L.ACCOUNT.CASH));}
 function asTimestamp(dt){return Timestamp.fromDate(dt);}
 async function assertOpenPeriod(dt){
  const key=periodKey(dt);const p=await db.doc('accounting_periods/'+key).get();
@@ -57,8 +58,7 @@ async function postSource(collection,id,data){
   const inventoryCode=String(data.inventoryAccountCode||(collection==='refunds'?L.ACCOUNT.FINISHED_GOODS:L.ACCOUNT.RAW_MATERIALS));
   if(['sales','purchases','refunds','stock_movements'].includes(collection)){const inventory=accounts.get(inventoryCode);if(!inventory||inventory.type!=='asset'||inventory.active===false)throw new Error('Inventory account must be an active asset account.');}
   if(collection==='production_records'){for(const code of [L.ACCOUNT.RAW_MATERIALS,L.ACCOUNT.FINISHED_GOODS]){const inventory=accounts.get(code);if(!inventory||inventory.type!=='asset'||inventory.active===false)throw new Error('Production inventory accounts must be active assets.');}}
-  const settlementCode=data.refundBankLedgerAccountCode||data.bankLedgerAccountCode;
-  if(settlementCode){const bank=accounts.get(String(settlementCode));if(!bank||bank.type!=='asset'||bank.active===false)throw new Error('Bank settlement account must be an active asset account.');}
+  if(['sales','purchases','expenses','payments','refunds'].includes(collection)){const bank=accounts.get(settlementLedgerCode(data));if(!bank||bank.type!=='asset'||bank.active===false)throw new Error('Cash/bank settlement account must be an active asset account.');}
   if(collection==='payments'){const direction=String(data.direction||data.type||'received').toLowerCase();const outgoing=['paid','payment','supplier_payment','out'].includes(direction);const counter=accounts.get(String(data.counterAccountCode||(outgoing?L.ACCOUNT.PAYABLES:L.ACCOUNT.RECEIVABLES)));if(!counter||counter.active===false)throw new Error('Payment counter account is missing or inactive.');}
   await assertOpenPeriod(dt);
  }catch(e){
@@ -445,8 +445,8 @@ exports.postFinancialDocument=onCall({region:REGION},async request=>{
   dt=dateOf(postData);await assertOpenPeriod(dt);posting=SOURCE_BUILDERS[collection](postData);
   const accounts=await getAccounts();
   for(const line of posting.lines){const account=accounts.get(line.accountCode);if(!account||account.active===false||!['asset','liability','equity','income','contra_income','expense'].includes(account.type))throw new Error('Missing or inactive ledger account '+line.accountCode+'.');}
-  if(postData.inventoryAccountCode){const account=accounts.get(String(postData.inventoryAccountCode));if(!account||account.type!=='asset'||account.active===false)throw new Error('Inventory account must be an active asset account.');}
-  if(postData.bankLedgerAccountCode||postData.refundBankLedgerAccountCode){const code=String(postData.refundBankLedgerAccountCode||postData.bankLedgerAccountCode);const account=accounts.get(code);if(!account||account.type!=='asset'||account.active===false)throw new Error('Bank settlement account must be an active asset account.');}
+  if(['sales','purchases','refunds','stock_movements'].includes(collection)){const code=String(postData.inventoryAccountCode||(collection==='refunds'?L.ACCOUNT.FINISHED_GOODS:L.ACCOUNT.RAW_MATERIALS));const account=accounts.get(code);if(!account||account.type!=='asset'||account.active===false)throw new Error('Inventory account must be an active asset account.');}
+  if(['sales','purchases','expenses','payments','refunds'].includes(collection)){const account=accounts.get(settlementLedgerCode(postData));if(!account||account.type!=='asset'||account.active===false)throw new Error('Cash/bank settlement account must be an active asset account.');}
   if(collection==='expenses'){const account=accounts.get(String(postData.expenseAccountCode||L.ACCOUNT.OPERATING_EXPENSE));if(!account||account.type!=='expense'||account.active===false)throw new Error('Expense account must be an active expense account.');}
  }catch(e){fail('failed-precondition','Transaction cannot be posted: '+String(e.message||e));}
  await ref.set({...patch,previousOperationalStatus:data.status,status:'Posted',postedBy:who.uid,postedAt:FieldValue.serverTimestamp(),ledgerStatus:'pending',ledgerPeriod:periodKey(dt),ledgerRequestedBy:who.uid,ledgerRequestedAt:FieldValue.serverTimestamp()},{merge:true});
