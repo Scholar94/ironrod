@@ -145,27 +145,35 @@ exports.getFinancialStatements=onCall({region:REGION},async request=>{
  const start=startDate?new Date(startDate):new Date('2000-01-01T00:00:00Z');
  const end=endDate?new Date(endDate+'T23:59:59.999Z'):new Date();
  if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||start>end)fail('invalid-argument','Provide a valid report date range.');
- const snap=await db.collection('journal_entries').where('status','==','Posted').where('date','>=',asTimestamp(start)).where('date','<=',asTimestamp(end)).limit(5000).get();
- if(snap.size===5000)fail('resource-exhausted','Report range exceeds 5,000 journal entries. Narrow the date range.');
- const accounts=await getAccounts(),totals=new Map();
- snap.forEach(d=>(d.get('lines')||[]).forEach(line=>{
-  const t=totals.get(line.accountCode)||{debit:0,credit:0};
-  t.debit+=Number(line.debit||0);t.credit+=Number(line.credit||0);totals.set(line.accountCode,t);
+ const [periodSnap,cumulativeSnap]=await Promise.all([
+  db.collection('journal_entries').where('status','==','Posted').where('date','>=',asTimestamp(start)).where('date','<=',asTimestamp(end)).limit(5000).get(),
+  db.collection('journal_entries').where('status','==','Posted').where('date','<=',asTimestamp(end)).limit(5000).get()
+ ]);
+ if(periodSnap.size===5000||cumulativeSnap.size===5000)fail('resource-exhausted','Report range exceeds 5,000 journal entries. Narrow the date range.');
+ const accounts=await getAccounts(),periodTotals=new Map(),cumulativeTotals=new Map();
+ const collect=(snap,map)=>snap.forEach(d=>(d.get('lines')||[]).forEach(line=>{
+  const t=map.get(line.accountCode)||{debit:0,credit:0};
+  t.debit+=Number(line.debit||0);t.credit+=Number(line.credit||0);map.set(line.accountCode,t);
  }));
- const trialBalance=[],incomeStatement=[],balanceSheet=[];
- for(const [code,t] of totals){
-  const a=accounts.get(code)||{code,name:'Unmapped account '+code,type:'unmapped',normalBalance:'debit'};
-  const debit=Number(t.debit.toFixed(2)),credit=Number(t.credit.toFixed(2));
-  const balance=Number((a.normalBalance==='credit'?credit-debit:debit-credit).toFixed(2));
-  const row={accountCode:code,name:a.name,type:a.type,debit,credit,balance};
-  trialBalance.push(row);
-  if(['income','contra_income','expense'].includes(a.type))incomeStatement.push(row);
-  if(['asset','liability','equity'].includes(a.type))balanceSheet.push(row);
- }
- trialBalance.sort((a,b)=>a.accountCode.localeCompare(b.accountCode));
- const sum=(rows,types)=>Number(rows.filter(r=>types.includes(r.type)).reduce((s,r)=>s+r.balance,0).toFixed(2));
- const income=sum(incomeStatement,['income'])-sum(incomeStatement,['contra_income'])-sum(incomeStatement,['expense']);
- return {success:true,currency:'NGN',startDate:start.toISOString(),endDate:end.toISOString(),journalCount:snap.size,trialBalance,incomeStatement,balanceSheet,netProfit:income,trialBalanceBalanced:Math.abs(trialBalance.reduce((s,r)=>s+r.debit,0)-trialBalance.reduce((s,r)=>s+r.credit,0))<0.01};
+ collect(periodSnap,periodTotals);collect(cumulativeSnap,cumulativeTotals);
+ const rowsFor=(totals)=>{
+  const rows=[];
+  for(const [code,t] of totals){
+   const a=accounts.get(code)||{code,name:'Unmapped account '+code,type:'unmapped',normalBalance:'debit'};
+   const debit=Number(t.debit.toFixed(2)),credit=Number(t.credit.toFixed(2));
+   const balance=Number((a.normalBalance==='credit'?credit-debit:debit-credit).toFixed(2));
+   rows.push({accountCode:code,name:a.name,type:a.type,debit,credit,balance});
+  }
+  return rows.sort((a,b)=>a.accountCode.localeCompare(b.accountCode));
+ };
+ const trialBalance=rowsFor(cumulativeTotals);
+ const periodRows=rowsFor(periodTotals);
+ const incomeStatement=periodRows.filter(r=>['income','contra_income','expense'].includes(r.type));
+ const balanceSheet=trialBalance.filter(r=>['asset','liability','equity'].includes(r.type));
+ const netFor=rows=>Number((rows.filter(r=>r.type==='income').reduce((s,r)=>s+r.balance,0)-rows.filter(r=>r.type==='contra_income'||r.type==='expense').reduce((s,r)=>s+r.balance,0)).toFixed(2));
+ const netProfit=netFor(periodRows),cumulativeProfit=netFor(trialBalance);
+ if(Math.abs(cumulativeProfit)>0.009)balanceSheet.push({accountCode:'CURRENT_EARNINGS',name:'Accumulated current earnings',type:'equity',debit:0,credit:0,balance:cumulativeProfit});
+ return {success:true,currency:'NGN',startDate:start.toISOString(),endDate:end.toISOString(),journalCount:periodSnap.size,cumulativeJournalCount:cumulativeSnap.size,trialBalance,incomeStatement,balanceSheet,netProfit,cumulativeProfit,trialBalanceBalanced:Math.abs(trialBalance.reduce((s,r)=>s+r.debit,0)-trialBalance.reduce((s,r)=>s+r.credit,0))<0.01};
 });
 
 exports.importBankStatementLines=onCall({region:REGION},async request=>{
