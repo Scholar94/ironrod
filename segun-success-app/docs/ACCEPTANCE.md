@@ -10,7 +10,7 @@
 - Internal audit checks and CSV export helpers.
 - Google Drive upload gateway validates Firebase ID tokens, checks the Firestore user profile for an active staff role, restricts file types and size, and stores files in the owner's Drive.
 - Apps Script backup utility supports private JSON snapshots and create-only document restoration.
-- Finance Control Centre UI, standard chart of accounts, server-side double-entry posting functions, reversal and opening-balance journals, cumulative trial balance, period income statement, balance sheet and cash/bank movement summary.
+- Finance Control Centre UI, controlled posting of approved existing source transactions, standard chart of accounts, server-side double-entry posting functions, reversal and opening-balance journals, cumulative trial balance, period income statement, balance sheet and cash/bank movement summary.
 - Bank statement CSV import, duplicate detection, one-to-one automatic matching, audited manual matching, reconciliation reports and accounting-period controls.
 - Firestore rules deny browser-side journal creation/editing; ledger journals are written by trusted backend functions only.
 - GitHub Pages deployment workflow is included.
