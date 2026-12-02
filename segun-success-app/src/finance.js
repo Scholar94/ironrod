@@ -1,4 +1,5 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
+import './firebase-config.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 import {getFirestore,collection,addDoc,getDocs,query,orderBy,limit,where,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 const $=s=>document.querySelector(s);
@@ -9,18 +10,21 @@ function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;',
 async function callable(name,data={}){if(!appsScriptUrl)throw new Error('Set the Google Apps Script Web App URL in the project connection settings.');const idToken=await currentUser.getIdToken(true);const response=await fetch(appsScriptUrl,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:name,payload:data,idToken})});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.error||'Accounting service request failed.');return result.data;}
 function showTable(headers,rows){if(!rows.length)return '<p class="muted">No records to display.</p>';return '<div class="table-wrap"><table><thead><tr>'+headers.map(x=>'<th>'+escapeHtml(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((x,i)=>'<td class="'+(i>0&&typeof x==='number'?'num':'')+'">'+escapeHtml(typeof x==='number'?x.toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2}):x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';}
 function showConfig(){configPanel.classList.remove('hidden');loginPanel.classList.add('hidden');appPanel.classList.add('hidden');}
-function connect(config){
- const firebaseConfig={...config};appsScriptUrl=firebaseConfig.appsScriptUrl||'';delete firebaseConfig.appsScriptUrl;
+function connect(firebaseConfig){
+ if(!firebaseConfig||!firebaseConfig.apiKey||!firebaseConfig.projectId||!firebaseConfig.appId)throw new Error('The shared Firebase configuration is missing. Check src/firebase-config.js.');
  app=initializeApp(firebaseConfig,'segun-success-finance-console');
  auth=getAuth(app);db=getFirestore(app);
  configPanel.classList.add('hidden');loginPanel.classList.remove('hidden');
  onAuthStateChanged(auth,user=>{currentUser=user;if(user){$('#signed-user').textContent='Signed in as '+(user.email||user.uid);loginPanel.classList.add('hidden');appPanel.classList.remove('hidden');refreshBanks();refreshChart();refreshReconciliations();refreshJournals();}else{appPanel.classList.add('hidden');loginPanel.classList.remove('hidden');}});
 }
-const saved=localStorage.getItem('segunSuccessFirebaseConfig');
-if(saved){try{const cfg=JSON.parse(saved);Object.entries(cfg).forEach(([k,v])=>{const el=$('#config-form').elements[k];if(el)el.value=v;});connect(cfg);}catch(e){localStorage.removeItem('segunSuccessFirebaseConfig');showConfig();}}else showConfig();
-$('#config-form').addEventListener('submit',e=>{e.preventDefault();const cfg=Object.fromEntries(new FormData(e.currentTarget));Object.keys(cfg).forEach(k=>{if(!cfg[k])delete cfg[k];});try{localStorage.setItem('segunSuccessFirebaseConfig',JSON.stringify(cfg));connect(cfg);}catch(err){toast(err.message);}});
-$('#forget-config').addEventListener('click',()=>{localStorage.removeItem('segunSuccessFirebaseConfig');location.reload();});
-$('#change-config').addEventListener('click',async()=>{await signOut(auth);localStorage.removeItem('segunSuccessFirebaseConfig');location.reload();});
+const sharedFirebaseConfig=window.SEGUN_SUCCESS_FIREBASE_CONFIG;
+const savedAppsScriptUrl=localStorage.getItem('segunSuccessAppsScriptUrl')||'';
+if(savedAppsScriptUrl)$('#config-form').elements.appsScriptUrl.value=savedAppsScriptUrl;
+if(sharedFirebaseConfig){if(savedAppsScriptUrl){appsScriptUrl=savedAppsScriptUrl;connect(sharedFirebaseConfig);}else showConfig();}
+else {showConfig();$('#config-panel').querySelector('.muted').textContent='The shared Firebase configuration could not be loaded. Check src/firebase-config.js.';}
+$('#config-form').addEventListener('submit',e=>{e.preventDefault();const url=new FormData(e.currentTarget).get('appsScriptUrl').trim();try{if(!url.startsWith('https://script.google.com/macros/s/')||!url.endsWith('/exec'))throw new Error('Paste the deployed Google Apps Script Web App URL ending in /exec.');localStorage.setItem('segunSuccessAppsScriptUrl',url);appsScriptUrl=url;connect(sharedFirebaseConfig);}catch(err){toast(err.message);}});
+$('#forget-config').addEventListener('click',()=>{localStorage.removeItem('segunSuccessAppsScriptUrl');location.reload();});
+$('#change-config').addEventListener('click',async()=>{await signOut(auth);localStorage.removeItem('segunSuccessAppsScriptUrl');location.reload();});
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{await signInWithEmailAndPassword(auth,f.get('email'),f.get('password'));$('#login-error').textContent='';}catch(err){$('#login-error').textContent=err.message;}});
 $('#logout').addEventListener('click',()=>signOut(auth));
 $('#post-source-form').addEventListener('submit',async e=>{
