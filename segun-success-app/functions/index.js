@@ -41,7 +41,7 @@ async function getAccounts(){
 }
 async function postSource(collection,id,data){
  const builder=SOURCE_BUILDERS[collection];if(!builder) return;
- if(data.status!=='Posted') return;
+ if(data.status!=='Posted'||data.ledgerStatus==='posted'||(data.ledgerStatus==='error'&&!data.retryLedger)) return;
  const ref=db.doc(collection+'/'+id),journalRef=db.doc('journal_entries/src_'+collection+'_'+id);
  const dt=dateOf(data);const period=periodKey(dt);
  let posting;
@@ -69,7 +69,7 @@ async function postSource(collection,id,data){
    lines:posting.lines,totalDebit:posting.totalDebit,totalCredit:posting.totalCredit,
    status:'Posted',reversal:false,currency:'NGN',version:1
   });
-  tx.update(ref,{ledgerStatus:'posted',ledgerJournalId:journalRef.id,ledgerError:FieldValue.delete(),ledgerPeriod:period,ledgerPostedAt:FieldValue.serverTimestamp()});
+  tx.update(ref,{ledgerStatus:'posted',ledgerJournalId:journalRef.id,ledgerError:FieldValue.delete(),ledgerPeriod:period,retryLedger:FieldValue.delete(),ledgerPostedAt:FieldValue.serverTimestamp()});
  });
 }
 function sourceTrigger(collection){
