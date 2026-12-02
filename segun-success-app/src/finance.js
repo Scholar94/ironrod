@@ -53,13 +53,11 @@ function parseCsv(text){
  const find=(...names)=>heads.findIndex(x=>names.includes(x));
  const dateI=find('date','transactiondate','valuedate'),amountI=find('amount','signedamount'),debitI=find('debit','withdrawal'),creditI=find('credit','deposit'),refI=find('reference','ref','transactionreference'),descI=find('description','details','narration','memo');
  if(dateI<0||(amountI<0&&debitI<0&&creditI<0))throw new Error('CSV must contain date and amount columns, or date plus debit/credit columns.');
- const parseMoney=value=>{const raw=String(value||'').trim().replace(/[₦,\\s]/g,'');if(!raw)return 0;const negative=/^\\(.*\\)$/.test(raw);const number=Number(raw.replace(/^\\((.*)\\)$/,'$1'));return negative?-number:number;};
+ const parseMoney=value=>{let raw=String(value||'').trim().replaceAll('₦','').replaceAll(',','').replaceAll(' ','');if(!raw)return 0;const negative=raw.startsWith('(')&&raw.endsWith(')');if(negative)raw=raw.slice(1,-1);const number=Number(raw);return negative?-number:number;};
  return rows.map(r=>{
-  const rawDate=(r[dateI]||'').trim();let date=rawDate;
-  if(/^\\d{2}\\/\\d{2}\\/\\d{4}$/.test(rawDate)){const [d,m,y]=rawDate.split('/');date=y+'-'+m+'-'+d;}
-  let amount;
-  if(amountI>=0)amount=parseMoney(r[amountI]);
-  else amount=parseMoney(r[creditI])-parseMoney(r[debitI]);
+  const rawDate=(r[dateI]||'').trim(),parts=rawDate.split('/');let date=rawDate;
+  if(parts.length===3&&parts[0].length===2&&parts[1].length===2&&parts[2].length===4)date=parts[2]+'-'+parts[1]+'-'+parts[0];
+  const amount=amountI>=0?parseMoney(r[amountI]):parseMoney(r[creditI])-parseMoney(r[debitI]);
   return {date,amount,reference:refI>=0?r[refI]||'':'',description:descI>=0?r[descI]||'':''};
  }).filter(x=>x.date&&Number.isFinite(x.amount)&&x.amount!==0);
 }
