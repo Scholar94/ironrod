@@ -1,18 +1,18 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 import {getFirestore,collection,addDoc,getDocs,query,orderBy,limit,where,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
-import {getFunctions,httpsCallable} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-functions.js';
 const $=s=>document.querySelector(s);
-let app,auth,db,functions,currentUser,bankAccounts=[];
+let app,auth,db,currentUser,bankAccounts=[],appsScriptUrl='';
 const configPanel=$('#config-panel'),loginPanel=$('#login-panel'),appPanel=$('#app-panel');
 function toast(message){const el=$('#toast');el.textContent=message;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),4200);}
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function callable(name,data={}){return httpsCallable(functions,name)(data).then(r=>r.data);}
+async function callable(name,data={}){if(!appsScriptUrl)throw new Error('Set the Google Apps Script Web App URL in the project connection settings.');const idToken=await currentUser.getIdToken(true);const response=await fetch(appsScriptUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:name,payload:data,idToken})});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.error||'Accounting service request failed.');return result.data;}
 function showTable(headers,rows){if(!rows.length)return '<p class="muted">No records to display.</p>';return '<div class="table-wrap"><table><thead><tr>'+headers.map(x=>'<th>'+escapeHtml(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((x,i)=>'<td class="'+(i>0&&typeof x==='number'?'num':'')+'">'+escapeHtml(typeof x==='number'?x.toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2}):x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';}
 function showConfig(){configPanel.classList.remove('hidden');loginPanel.classList.add('hidden');appPanel.classList.add('hidden');}
 function connect(config){
- app=initializeApp(config,'segun-success-finance-console');
- auth=getAuth(app);db=getFirestore(app);functions=getFunctions(app,'europe-west1');
+ const firebaseConfig={...config};appsScriptUrl=firebaseConfig.appsScriptUrl||'';delete firebaseConfig.appsScriptUrl;
+ app=initializeApp(firebaseConfig,'segun-success-finance-console');
+ auth=getAuth(app);db=getFirestore(app);
  configPanel.classList.add('hidden');loginPanel.classList.remove('hidden');
  onAuthStateChanged(auth,user=>{currentUser=user;if(user){$('#signed-user').textContent='Signed in as '+(user.email||user.uid);loginPanel.classList.add('hidden');appPanel.classList.remove('hidden');refreshBanks();refreshChart();refreshReconciliations();refreshJournals();}else{appPanel.classList.add('hidden');loginPanel.classList.remove('hidden');}});
 }
