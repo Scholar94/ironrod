@@ -39,7 +39,7 @@ This package adds a server-authoritative accounting layer and a separate finance
 | 6100 | Stock losses | Expense | Debit |
 | 6200 | Production variance | Expense | Debit |
 
-Create a separate asset account for each real bank account (for example `1011` Access Bank, `1012` GTBank). Link each bank account to its own ledger account code. Do not link two different bank accounts to the same ledger code; doing so would mix their reconciliation activity.
+Create a separate asset account for each real bank account (for example `1011` Access Bank, `1012` GTBank). Link each bank account to its own ledger account code. Do not link two different bank accounts to the same ledger code; doing so would mix their reconciliation activity. The default bank settlement code is `1010`. If more than one bank account is used, make sure each sale, purchase, payment or refund records the correct `bankLedgerAccountCode` (or `refundBankLedgerAccountCode`); the Finance Control Centre can add this field as a posting override for existing approved records.
 
 ## Required source document fields
 
