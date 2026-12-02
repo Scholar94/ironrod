@@ -249,7 +249,7 @@ exports.reconcileBankAccount=onCall({region:REGION},async request=>{
  }
  books.forEach(x=>{if(!used.has(x.journalId+':'+x.lineIndex))unmatchedBooks.push({journalId:x.journalId,lineIndex:x.lineIndex,amount:x.amount,date:x.date.toISOString(),memo:x.memo});});
  const statementNet=Number(rows.reduce((sum,d)=>sum+d.get('amount'),0).toFixed(2));
- const ledgerNet=Number(books.reduce((sum,x)=>sum+x.amount,0).toFixed(2));
+ const ledgerNet=Number(unmatchedBooks.reduce((sum,x)=>sum+x.amount,0).toFixed(2));
  const opening=statementOpeningBalance===undefined||statementOpeningBalance===null?null:Number(statementOpeningBalance);
  const closing=statementClosingBalance===undefined||statementClosingBalance===null?null:Number(statementClosingBalance);
  if((opening!==null&&!Number.isFinite(opening))||(closing!==null&&!Number.isFinite(closing)))fail('invalid-argument','Statement opening and closing balances must be valid numbers.');
