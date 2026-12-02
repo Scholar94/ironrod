@@ -26,7 +26,7 @@
 
 1. Stop staff from entering transactions and export a fresh backup of the current state.
 2. Locate the chosen backup JSON in the private Drive `Backups` folder and copy its file ID.
-3. In the Apps Script editor, select `restoreBackupCreateOnly`, provide the file ID when prompted by the function wrapper or call it from a trusted editor-only helper.
+3. In Script Properties, set `RESTORE_BACKUP_FILE_ID` to the chosen Drive file ID. In the Apps Script editor, run `restoreBackupFromConfiguredFile()`.
 4. Review the execution log for created and skipped document counts.
 5. Reconcile key balances, inventory quantities, outstanding customer/supplier balances and recent transactions before reopening the system.
 
