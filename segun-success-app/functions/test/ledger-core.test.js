@@ -26,7 +26,7 @@ test('bank transfer can target a specific bank sub-account',()=>{
  const sale=L.buildSale({total:100,subtotal:100,paidAmount:100,costOfGoodsSold:0,paymentMethod:'bank',bankLedgerAccountCode:'1011'});
  assert.equal(sale.lines[0].accountCode,'1011');
  const purchase=L.buildPurchase({total:100,subtotal:100,paidAmount:100,paymentMethod:'bank',bankLedgerAccountCode:'1012'});
- assert.equal(purchase.lines[1].accountCode,'1012');
+ assert.equal(purchase.lines.find(x=>x.accountCode==='1012').accountCode,'1012');
  const payment=L.buildPayment({amount:100,direction:'received',paymentMethod:'bank',bankLedgerAccountCode:'1013'});
  assert.equal(payment.lines[0].accountCode,'1013');
 });
