@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const L=require('../ledger-core');
 test('sale journals balance paid and credit portions plus VAT and COGS',()=>{
  const j=L.buildSale({total:1150,subtotal:1000,taxAmount:150,paidAmount:500,paymentMethod:'bank',costOfGoodsSold:600});
- assert.equal(j.totalDebit,j.totalCredit);assert.equal(j.totalDebit,1100);
+ assert.equal(j.totalDebit,j.totalCredit);assert.equal(j.totalDebit,1750);
  assert.deepEqual(j.lines.map(x=>x.accountCode),['1010','1100','4000','2100','5000','1210']);
 });
 test('purchase journals balance paid and supplier credit',()=>{
