@@ -1,0 +1,32 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const L=require('../ledger-core');
+test('sale journals balance paid and credit portions plus VAT and COGS',()=>{
+ const j=L.buildSale({total:1150,subtotal:1000,taxAmount:150,paidAmount:500,paymentMethod:'bank',costOfGoodsSold:600});
+ assert.equal(j.totalDebit,j.totalCredit);assert.equal(j.totalDebit,1100);
+ assert.deepEqual(j.lines.map(x=>x.accountCode),['1010','1100','4000','2100','5000','1210']);
+});
+test('purchase journals balance paid and supplier credit',()=>{
+ const j=L.buildPurchase({total:575,subtotal:500,taxAmount:75,paidAmount:200});
+ assert.equal(j.totalDebit,j.totalCredit);assert.equal(j.totalDebit,575);
+});
+test('expense journals balance including accrued balance',()=>{
+ const j=L.buildExpense({total:230,subtotal:200,taxAmount:30,paidAmount:100});
+ assert.equal(j.totalDebit,j.totalCredit);assert.equal(j.totalDebit,230);
+});
+test('customer receipt and supplier payment use opposite control accounts',()=>{
+ assert.equal(L.buildPayment({amount:100,direction:'received'}).lines[1].accountCode,'1100');
+ assert.equal(L.buildPayment({amount:100,direction:'paid'}).lines[0].accountCode,'2000');
+});
+test('refunds reverse revenue, VAT and COGS',()=>{
+ const j=L.buildRefund({total:115,subtotal:100,taxAmount:15,costOfGoodsReversed:60});
+ assert.equal(j.totalDebit,j.totalCredit);
+});
+test('stock movement and production journals balance',()=>{
+ assert.equal(L.buildStockMovement({valuation:50,movementType:'write_off'}).totalDebit,50);
+ assert.equal(L.buildProduction({materialCost:50,labourCost:20,overheadCost:10}).totalDebit,80);
+});
+test('rejects imbalanced invoices and unsupported movement codes',()=>{
+ assert.throws(()=>L.buildSale({total:100,subtotal:90,taxAmount:5}),/must equal total/);
+ assert.throws(()=>L.buildStockMovement({valuation:10,movementType:'mystery'}),/supported movementType/);
+});
