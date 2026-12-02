@@ -22,6 +22,10 @@ test('customer receipt and supplier payment use opposite control accounts',()=>{
  assert.equal(L.buildPayment({amount:100,direction:'received',paymentMethod:'cash'}).lines[1].accountCode,'1100');
  assert.equal(L.buildPayment({amount:100,direction:'paid',paymentMethod:'cash'}).lines[0].accountCode,'2000');
 });
+test('bank transfer can target a specific bank sub-account',()=>{
+ const sale=L.buildSale({total:100,subtotal:100,paidAmount:100,costOfGoodsSold:0,paymentMethod:'bank',bankLedgerAccountCode:'1011'});
+ assert.equal(sale.lines[0].accountCode,'1011');
+});
 test('bank transfer and POS settlement methods use the bank account',()=>{
  const transfer=L.buildSale({total:100,subtotal:100,paidAmount:100,costOfGoodsSold:0,paymentMethod:'bank_transfer'});
  const pos=L.buildSale({total:100,subtotal:100,paidAmount:100,costOfGoodsSold:0,paymentMethod:'POS'});
