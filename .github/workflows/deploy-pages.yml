@@ -24,6 +24,18 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check application loader
+        run: node --check segun-success-app/src/app.js
+      - name: Extract and syntax-check application module
+        run: |
+          node segun-success-app/scripts/extract-app-source.mjs
+          node --check segun-success-app/src/app.full.js
+      - name: Run static smoke tests
+        run: node segun-success-app/tests/smoke.mjs
       - name: Prepare Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
