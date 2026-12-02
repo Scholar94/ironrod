@@ -134,7 +134,9 @@ exports.createOpeningBalanceJournal=onCall({region:REGION},async request=>{
  const id='opening_'+key;
  const ref=db.doc('journal_entries/'+id);
  await db.runTransaction(async tx=>{
-  const old=await tx.get(ref);if(old.exists)fail('already-exists','An opening balance journal already exists for '+key+'.');
+  const [old,periodDoc]=await Promise.all([tx.get(ref),tx.get(db.doc('accounting_periods/'+key))]);
+  if(periodDoc.exists&&periodDoc.get('status')!=='open')fail('failed-precondition','Accounting period '+key+' is not open.');
+  if(old.exists)fail('already-exists','An opening balance journal already exists for '+key+'.');
   tx.create(ref,{sourceCollection:'opening_balances',sourceId:key,sourceType:'opening_balance',date:asTimestamp(dt),period:key,postedAt:FieldValue.serverTimestamp(),postedBy:who.uid,createdBy:who.uid,memo:String(memo||'Opening balances'),lines:normal.lines,totalDebit:normal.totalDebit,totalCredit:normal.totalCredit,status:'Posted',reversal:false,currency:'NGN',version:1});
  });
  return {success:true,journalId:id,total:normal.totalDebit};
@@ -151,7 +153,8 @@ exports.reverseJournalEntry=onCall({region:REGION},async request=>{
  const period=periodKey(dt);await assertOpenPeriod(dt);
  const reverseId='reversal_'+journalId;
  await db.runTransaction(async tx=>{
-  const [o,r]=await Promise.all([tx.get(originalRef),tx.get(db.doc('journal_entries/'+reverseId))]);
+  const [o,r,periodDoc]=await Promise.all([tx.get(originalRef),tx.get(db.doc('journal_entries/'+reverseId)),tx.get(db.doc('accounting_periods/'+period))]);
+  if(periodDoc.exists&&periodDoc.get('status')!=='open')fail('failed-precondition','Accounting period '+period+' is not open.');
   if(r.exists||o.get('reversedBy'))fail('already-exists','A reversal already exists.');
   const lines=(o.get('lines')||[]).map(x=>({accountCode:x.accountCode,debit:x.credit,credit:x.debit,memo:'Reversal: '+(x.memo||'')}));
   const totals=L.normaliseLines(lines);
