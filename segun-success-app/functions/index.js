@@ -1,0 +1,248 @@
+const {onDocumentWritten}=require('firebase-functions/v2/firestore');
+const {onCall,HttpsError}=require('firebase-functions/v2/https');
+const {initializeApp}=require('firebase-admin/app');
+const {getFirestore,FieldValue,Timestamp}=require('firebase-admin/firestore');
+const crypto=require('node:crypto');
+const L=require('./ledger-core');
+initializeApp();
+const db=getFirestore();
+const REGION='europe-west1';
+const ROLE_ALLOW=['owner','manager','accountant'];
+const SOURCE_BUILDERS={
+ sales:L.buildSale,purchases:L.buildPurchase,expenses:L.buildExpense,
+ payments:L.buildPayment,refunds:L.buildRefund,stock_movements:L.buildStockMovement,
+ production_records:L.buildProduction
+};
+function fail(code,message){throw new HttpsError(code,message);}
+async function actor(request,roles=ROLE_ALLOW){
+ if(!request.auth) fail('unauthenticated','Sign in is required.');
+ const snap=await db.doc('users/'+request.auth.uid).get();
+ if(!snap.exists||snap.get('active')===false||!roles.includes(snap.get('role'))) fail('permission-denied','An active authorised finance user is required.');
+ return {uid:request.auth.uid,role:snap.get('role'),email:request.auth.token.email||''};
+}
+function dateOf(d){
+ const raw=d.postedAt||d.date||d.createdAt||Timestamp.now();
+ const dt=raw&&typeof raw.toDate==='function'?raw.toDate():new Date(raw);
+ if(!Number.isFinite(dt.getTime())) throw new Error('Transaction date is invalid.');
+ return dt;
+}
+function periodKey(dt){return dt.getUTCFullYear()+'-'+String(dt.getUTCMonth()+1).padStart(2,'0');}
+function asTimestamp(dt){return Timestamp.fromDate(dt);}
+async function assertOpenPeriod(dt){
+ const key=periodKey(dt);const p=await db.doc('accounting_periods/'+key).get();
+ if(p.exists&&p.get('status')==='closed') throw new Error('Accounting period '+key+' is closed. Reopen it with an authorised reason before posting.');
+ return key;
+}
+async function getAccounts(){
+ const snap=await db.collection('chart_of_accounts').get();
+ const map=new Map(L.DEFAULT_ACCOUNTS.map(a=>[a[0],{code:a[0],name:a[1],type:a[2],normalBalance:a[3],active:true}]));
+ snap.forEach(d=>map.set(d.id,{code:d.id,...d.data()}));
+ return map;
+}
+async function postSource(collection,id,data){
+ const builder=SOURCE_BUILDERS[collection];if(!builder) return;
+ if(data.status!=='Posted') return;
+ const ref=db.doc(collection+'/'+id),journalRef=db.doc('journal_entries/src_'+collection+'_'+id);
+ const dt=dateOf(data);const period=periodKey(dt);
+ let posting;
+ try{
+  posting=builder(data);
+  const accounts=await getAccounts();
+  for(const line of posting.lines){
+   const a=accounts.get(line.accountCode);
+   if(!a||a.active===false) throw new Error('Account '+line.accountCode+' is missing or inactive. Configure the chart of accounts before posting.');
+  }
+  await assertOpenPeriod(dt);
+ }catch(e){
+  await ref.set({ledgerStatus:'error',ledgerError:String(e.message||e),ledgerCheckedAt:FieldValue.serverTimestamp()},{merge:true});
+  return;
+ }
+ await db.runTransaction(async tx=>{
+  const [src,journal]=await Promise.all([tx.get(ref),tx.get(journalRef)]);
+  if(!src.exists||src.get('status')!=='Posted'||journal.exists) return;
+  const current=src.data();
+  if(current.ledgerStatus==='posted') return;
+  tx.create(journalRef,{
+   sourceCollection:collection,sourceId:id,sourceType:collection,sourceReference:String(data.invoiceNumber||data.reference||id),
+   date:asTimestamp(dt),period,postedAt:FieldValue.serverTimestamp(),postedBy:'system-trigger',
+   createdBy:data.createdBy||data.userId||'system',memo:String(data.description||data.notes||collection+' '+id),
+   lines:posting.lines,totalDebit:posting.totalDebit,totalCredit:posting.totalCredit,
+   status:'Posted',reversal:false,currency:'NGN',version:1
+  });
+  tx.update(ref,{ledgerStatus:'posted',ledgerJournalId:journalRef.id,ledgerError:FieldValue.delete(),ledgerPostedAt:FieldValue.serverTimestamp()});
+ });
+}
+function sourceTrigger(collection){
+ return onDocumentWritten({document:collection+'/{id}',region:REGION},async event=>{
+  const after=event.data&&event.data.after;if(!after||!after.exists)return;
+  await postSource(collection,event.params.id,after.data());
+ });
+}
+exports.postSalesToLedger=sourceTrigger('sales');
+exports.postPurchasesToLedger=sourceTrigger('purchases');
+exports.postExpensesToLedger=sourceTrigger('expenses');
+exports.postPaymentsToLedger=sourceTrigger('payments');
+exports.postRefundsToLedger=sourceTrigger('refunds');
+exports.postStockMovementsToLedger=sourceTrigger('stock_movements');
+exports.postProductionToLedger=sourceTrigger('production_records');
+
+exports.initialiseAccounting=onCall({region:REGION},async request=>{
+ const who=await actor(request,['owner']);
+ const batch=db.batch();
+ for(const [code,name,type,normalBalance] of L.DEFAULT_ACCOUNTS){
+  const ref=db.doc('chart_of_accounts/'+code);
+  batch.set(ref,{code,name,type,normalBalance,active:true,systemAccount:true,updatedAt:FieldValue.serverTimestamp()},{merge:true});
+ }
+ batch.set(db.doc('settings/accounting'),{currency:'NGN',baseCurrency:'NGN',method:'accrual',initialisedAt:FieldValue.serverTimestamp(),initialisedBy:who.uid},{merge:true});
+ await batch.commit();
+ return {success:true,accounts:L.DEFAULT_ACCOUNTS.length,currency:'NGN'};
+});
+
+exports.createOpeningBalanceJournal=onCall({region:REGION},async request=>{
+ const who=await actor(request);
+ const {date,lines,memo}=request.data||{};
+ if(!date||!Array.isArray(lines)||lines.length<2||lines.length>100) fail('invalid-argument','Provide a date and 2–100 balanced opening-balance lines.');
+ const dt=new Date(date);if(!Number.isFinite(dt.getTime()))fail('invalid-argument','Opening balance date is invalid.');
+ const key=periodKey(dt);await assertOpenPeriod(dt);
+ const normal=L.normaliseLines(lines.map(x=>L.line(String(x.accountCode),x.debit,x.credit,String(x.memo||''))));
+ const accounts=await getAccounts();
+ for(const line of normal.lines)if(!accounts.has(line.accountCode)||accounts.get(line.accountCode).active===false)fail('failed-precondition','Unknown or inactive account: '+line.accountCode);
+ const id='opening_'+key;
+ const ref=db.doc('journal_entries/'+id);
+ await db.runTransaction(async tx=>{
+  const old=await tx.get(ref);if(old.exists)fail('already-exists','An opening balance journal already exists for '+key+'.');
+  tx.create(ref,{sourceCollection:'opening_balances',sourceId:key,sourceType:'opening_balance',date:asTimestamp(dt),period:key,postedAt:FieldValue.serverTimestamp(),postedBy:who.uid,createdBy:who.uid,memo:String(memo||'Opening balances'),lines:normal.lines,totalDebit:normal.totalDebit,totalCredit:normal.totalCredit,status:'Posted',reversal:false,currency:'NGN',version:1});
+ });
+ return {success:true,journalId:id,total:normal.totalDebit};
+});
+
+exports.reverseJournalEntry=onCall({region:REGION},async request=>{
+ const who=await actor(request);
+ const {journalId,reason,date}=request.data||{};
+ if(!journalId||!reason||String(reason).trim().length<8)fail('invalid-argument','Provide a journal ID and a clear reversal reason (at least 8 characters).');
+ const originalRef=db.doc('journal_entries/'+journalId);const original=await originalRef.get();
+ if(!original.exists||original.get('status')!=='Posted'||original.get('reversal'))fail('not-found','Posted original journal was not found or cannot be reversed.');
+ if(original.get('reversedBy'))fail('already-exists','This journal has already been reversed.');
+ const dt=date?new Date(date):new Date();if(!Number.isFinite(dt.getTime()))fail('invalid-argument','Reversal date is invalid.');
+ const period=periodKey(dt);await assertOpenPeriod(dt);
+ const reverseId='reversal_'+journalId;
+ await db.runTransaction(async tx=>{
+  const [o,r]=await Promise.all([tx.get(originalRef),tx.get(db.doc('journal_entries/'+reverseId))]);
+  if(r.exists||o.get('reversedBy'))fail('already-exists','A reversal already exists.');
+  const lines=(o.get('lines')||[]).map(x=>({accountCode:x.accountCode,debit:x.credit,credit:x.debit,memo:'Reversal: '+(x.memo||'')}));
+  const totals=L.normaliseLines(lines);
+  tx.create(db.doc('journal_entries/'+reverseId),{sourceCollection:'reversals',sourceId:journalId,sourceType:'reversal',date:asTimestamp(dt),period,postedAt:FieldValue.serverTimestamp(),postedBy:who.uid,createdBy:who.uid,memo:'Reversal of '+journalId+': '+String(reason),lines:totals.lines,totalDebit:totals.totalDebit,totalCredit:totals.totalCredit,status:'Posted',reversal:true,reversalOf:journalId,currency:'NGN',version:1});
+  tx.update(originalRef,{reversedBy:reverseId,reversalReason:String(reason),reversedAt:FieldValue.serverTimestamp()});
+ });
+ return {success:true,reversalId:reverseId};
+});
+
+exports.getFinancialStatements=onCall({region:REGION},async request=>{
+ await actor(request);
+ const {startDate,endDate}=request.data||{};
+ const start=startDate?new Date(startDate):new Date('2000-01-01T00:00:00Z');
+ const end=endDate?new Date(endDate+'T23:59:59.999Z'):new Date();
+ if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||start>end)fail('invalid-argument','Provide a valid report date range.');
+ const snap=await db.collection('journal_entries').where('status','==','Posted').where('date','>=',asTimestamp(start)).where('date','<=',asTimestamp(end)).limit(5000).get();
+ if(snap.size===5000)fail('resource-exhausted','Report range exceeds 5,000 journal entries. Narrow the date range.');
+ const accounts=await getAccounts(),totals=new Map();
+ snap.forEach(d=>(d.get('lines')||[]).forEach(line=>{
+  const t=totals.get(line.accountCode)||{debit:0,credit:0};
+  t.debit+=Number(line.debit||0);t.credit+=Number(line.credit||0);totals.set(line.accountCode,t);
+ }));
+ const trialBalance=[],incomeStatement=[],balanceSheet=[];
+ for(const [code,t] of totals){
+  const a=accounts.get(code)||{code,name:'Unmapped account '+code,type:'unmapped',normalBalance:'debit'};
+  const debit=Number(t.debit.toFixed(2)),credit=Number(t.credit.toFixed(2));
+  const balance=Number((a.normalBalance==='credit'?credit-debit:debit-credit).toFixed(2));
+  const row={accountCode:code,name:a.name,type:a.type,debit,credit,balance};
+  trialBalance.push(row);
+  if(['income','contra_income','expense'].includes(a.type))incomeStatement.push(row);
+  if(['asset','liability','equity'].includes(a.type))balanceSheet.push(row);
+ }
+ trialBalance.sort((a,b)=>a.accountCode.localeCompare(b.accountCode));
+ const sum=(rows,types)=>Number(rows.filter(r=>types.includes(r.type)).reduce((s,r)=>s+r.balance,0).toFixed(2));
+ const income=sum(incomeStatement,['income'])-sum(incomeStatement,['contra_income'])-sum(incomeStatement,['expense']);
+ return {success:true,currency:'NGN',startDate:start.toISOString(),endDate:end.toISOString(),journalCount:snap.size,trialBalance,incomeStatement,balanceSheet,netProfit:income,trialBalanceBalanced:Math.abs(trialBalance.reduce((s,r)=>s+r.debit,0)-trialBalance.reduce((s,r)=>s+r.credit,0))<0.01};
+});
+
+exports.importBankStatementLines=onCall({region:REGION},async request=>{
+ const who=await actor(request);
+ const {bankAccountId,lines}=request.data||{};
+ if(!bankAccountId||!Array.isArray(lines)||!lines.length||lines.length>2000)fail('invalid-argument','Select a bank account and provide 1–2,000 statement rows.');
+ const account=await db.doc('bank_accounts/'+bankAccountId).get();
+ if(!account.exists||account.get('active')===false||!account.get('ledgerAccountCode'))fail('failed-precondition','Bank account is missing, inactive or has no linked ledger account.');
+ let created=0,duplicates=0;
+ for(let offset=0;offset<lines.length;offset+=400){
+  const batch=db.batch();
+  for(const row of lines.slice(offset,offset+400)){
+   const dt=new Date(row.date),amount=Number(row.amount);
+   if(!Number.isFinite(dt.getTime())||!Number.isFinite(amount)||amount===0)fail('invalid-argument','Every statement row requires a valid date and non-zero signed amount.');
+   const reference=String(row.reference||'').trim().slice(0,120),description=String(row.description||'').trim().slice(0,300);
+   const key=crypto.createHash('sha256').update([bankAccountId,dt.toISOString().slice(0,10),amount.toFixed(2),reference,description].join('|')).digest('hex');
+   const ref=db.doc('bank_statement_lines/'+key);
+   const old=await ref.get();
+   if(old.exists){duplicates++;continue;}
+   batch.create(ref,{bankAccountId,bankName:account.get('bankName')||'',date:asTimestamp(dt),amount:Number(amount.toFixed(2)),reference,description,status:'unmatched',importedBy:who.uid,importedAt:FieldValue.serverTimestamp(),sourceHash:key});
+   created++;
+  }
+  await batch.commit();
+ }
+ return {success:true,created,duplicates};
+});
+
+exports.reconcileBankAccount=onCall({region:REGION},async request=>{
+ const who=await actor(request);
+ const {bankAccountId,startDate,endDate,statementClosingBalance}=request.data||{};
+ if(!bankAccountId||!startDate||!endDate)fail('invalid-argument','Bank account and statement date range are required.');
+ const start=new Date(startDate),end=new Date(endDate+'T23:59:59.999Z');
+ if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||start>end)fail('invalid-argument','Invalid statement date range.');
+ const account=await db.doc('bank_accounts/'+bankAccountId).get();
+ if(!account.exists||account.get('active')===false)fail('failed-precondition','Bank account is unavailable.');
+ const code=account.get('ledgerAccountCode');
+ const [lineSnap,journalSnap]=await Promise.all([
+  db.collection('bank_statement_lines').where('bankAccountId','==',bankAccountId).where('date','>=',asTimestamp(start)).where('date','<=',asTimestamp(end)).get(),
+  db.collection('journal_entries').where('status','==','Posted').where('date','>=',asTimestamp(new Date(start.getTime()-3*86400000))).where('date','<=',asTimestamp(new Date(end.getTime()+3*86400000))).limit(5000).get()
+ ]);
+ if(journalSnap.size===5000)fail('resource-exhausted','Too many ledger entries; reconcile a shorter period.');
+ const books=[];
+ journalSnap.forEach(d=>(d.get('lines')||[]).forEach((l,i)=>{
+  if(l.accountCode===code)books.push({journalId:d.id,lineIndex:i,date:d.get('date').toDate(),amount:Number((Number(l.debit||0)-Number(l.credit||0)).toFixed(2)),reference:String(d.get('sourceReference')||d.get('sourceId')||''),memo:d.get('memo')||''});
+ }));
+ const used=new Set(),matched=[],unmatchedStatement=[],unmatchedBooks=[];
+ const rows=lineSnap.docs.filter(d=>d.get('status')!=='matched'&&d.get('status')!=='reconciled');
+ for(const doc of rows){
+  const row=doc.data(),dt=row.date.toDate();
+  const candidates=books.filter(b=>!used.has(b.journalId+':'+b.lineIndex)&&Math.abs(b.amount-row.amount)<0.01&&Math.abs(b.date-dt)<=3*86400000);
+  const ref=String(row.reference||'').toLowerCase();
+  const exact=ref?candidates.filter(b=>b.reference.toLowerCase()===ref):[];
+  const chosen=exact.length===1?exact[0]:(exact.length===0&&candidates.length===1?candidates[0]:null);
+  if(chosen){used.add(chosen.journalId+':'+chosen.lineIndex);matched.push({statementLineId:doc.id,journalId:chosen.journalId,amount:row.amount,statementDate:dt.toISOString(),ledgerDate:chosen.date.toISOString()});}
+  else unmatchedStatement.push({statementLineId:doc.id,amount:row.amount,date:dt.toISOString(),reason:candidates.length?'ambiguous_candidates':'no_unique_match'});
+ }
+ books.forEach(b=>{if(!used.has(b.journalId+':'+b.lineIndex))unmatchedBooks.push({journalId:b.journalId,amount:b.amount,date:b.date.toISOString(),memo:b.memo});});
+ const statementNet=Number(rows.reduce((s,d)=>s+d.get('amount'),0).toFixed(2));
+ const ledgerNet=Number(books.reduce((s,b)=>s+b.amount,0).toFixed(2));
+ const reportRef=db.collection('bank_reconciliations').doc();
+ const batch=db.batch();
+ matched.forEach(m=>batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'matched',matchedJournalId:m.journalId,reconciliationId:reportRef.id,matchedAt:FieldValue.serverTimestamp()}));
+ batch.create(reportRef,{bankAccountId,bankName:account.get('bankName')||'',startDate:asTimestamp(start),endDate:asTimestamp(end),statementClosingBalance:Number.isFinite(Number(statementClosingBalance))?Number(statementClosingBalance):null,statementNet,ledgerNet,matchedCount:matched.length,unmatchedStatement,unmatchedBooks,matched,status:'review_required',createdBy:who.uid,createdAt:FieldValue.serverTimestamp(),reviewNote:'Review all unmatched and ambiguous items. No automatic adjustment journal was created.'});
+ await batch.commit();
+ return {success:true,reconciliationId:reportRef.id,matchedCount:matched.length,unmatchedStatementCount:unmatchedStatement.length,unmatchedBookCount:unmatchedBooks.length,statementNet,ledgerNet,status:'review_required'};
+});
+
+exports.closeAccountingPeriod=onCall({region:REGION},async request=>{
+ const who=await actor(request,['owner','manager']);
+ const {period}=request.data||{};
+ if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(String(period||'')))fail('invalid-argument','Period must use YYYY-MM.');
+ const [year,month]=period.split('-').map(Number),start=new Date(Date.UTC(year,month-1,1)),end=new Date(Date.UTC(year,month,1));
+ const [sales,purchases,expenses,payments,refunds,stock,production]=await Promise.all(['sales','purchases','expenses','payments','refunds','stock_movements','production_records'].map(c=>db.collection(c).where('status','==','Posted').where('date','>=',asTimestamp(start)).where('date','<',asTimestamp(end)).get()));
+ const pending=[];
+ [sales,purchases,expenses,payments,refunds,stock,production].forEach((snap,i)=>snap.forEach(d=>{if(d.get('ledgerStatus')!=='posted')pending.push({collection:['sales','purchases','expenses','payments','refunds','stock_movements','production_records'][i],id:d.id,ledgerStatus:d.get('ledgerStatus')||'pending'});}));
+ if(pending.length)fail('failed-precondition','Cannot close period: some posted source records are not in the ledger.',{pending:pending.slice(0,100)});
+ const journals=await db.collection('journal_entries').where('period','==',period).where('status','==','Posted').get();
+ let debit=0,credit=0;journals.forEach(d=>{debit+=Number(d.get('totalDebit')||0);credit+=Number(d.get('totalCredit')||0);});
+ if(Math.abs(debit-credit)>0.01)fail('failed-precondition','The period trial balance is not balanced.');
+ await db.doc('accounting_periods/'+period).set({period,status:'closed',closedBy:who.uid,closedAt:FieldValue.serverTimestamp(),journalCount:journals.size,totalDebit:Number(debit.toFixed(2)),totalCredit:Number(credit.toFixed(2))},{merge:true});
+ return {success:true,period,journalCount:journals.size,totalDebit:Number(debit.toFixed(2))};
+});
