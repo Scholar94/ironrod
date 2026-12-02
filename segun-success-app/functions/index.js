@@ -175,9 +175,9 @@ exports.getFinancialStatements=onCall({region:REGION},async request=>{
  const incomeStatement=periodRows.filter(r=>['income','contra_income','expense'].includes(r.type));
  const balanceSheet=trialBalance.filter(r=>['asset','liability','equity'].includes(r.type));
  const netFor=rows=>Number((rows.filter(r=>r.type==='income').reduce((s,r)=>s+r.balance,0)-rows.filter(r=>r.type==='contra_income'||r.type==='expense').reduce((s,r)=>s+r.balance,0)).toFixed(2));
- const netProfit=netFor(periodRows),cumulativeProfit=netFor(trialBalance);
+ const netProfit=netFor(periodRows),cumulativeProfit=netFor(trialBalance);\n const cashRows=periodRows.filter(r=>r.accountCode===L.ACCOUNT.CASH||r.accountCode===L.ACCOUNT.BANK);\n const cashIn=Number(cashRows.reduce((s,r)=>s+r.debit,0).toFixed(2)),cashOut=Number(cashRows.reduce((s,r)=>s+r.credit,0).toFixed(2));\n const cashMovementSummary={cashIn,cashOut,netMovement:Number((cashIn-cashOut).toFixed(2))};
  if(Math.abs(cumulativeProfit)>0.009)balanceSheet.push({accountCode:'CURRENT_EARNINGS',name:'Accumulated current earnings',type:'equity',debit:0,credit:0,balance:cumulativeProfit});
- return {success:true,currency:'NGN',startDate:start.toISOString(),endDate:end.toISOString(),journalCount:periodSnap.size,cumulativeJournalCount:cumulativeSnap.size,trialBalance,incomeStatement,balanceSheet,netProfit,cumulativeProfit,trialBalanceBalanced:Math.abs(trialBalance.reduce((s,r)=>s+r.debit,0)-trialBalance.reduce((s,r)=>s+r.credit,0))<0.01};
+ return {success:true,currency:'NGN',startDate:start.toISOString(),endDate:end.toISOString(),journalCount:periodSnap.size,cumulativeJournalCount:cumulativeSnap.size,trialBalance,incomeStatement,balanceSheet,netProfit,cumulativeProfit,cashMovementSummary,trialBalanceBalanced:Math.abs(trialBalance.reduce((s,r)=>s+r.debit,0)-trialBalance.reduce((s,r)=>s+r.credit,0))<0.01};
 });
 
 exports.importBankStatementLines=onCall({region:REGION},async request=>{
@@ -308,25 +308,31 @@ exports.closeAccountingPeriod=onCall({region:REGION},async request=>{
   if(p.exists&&p.get('status')!=='open')fail('failed-precondition','Period is already '+p.get('status')+'.');
   tx.set(periodRef,{period,status:'closing',closingBy:who.uid,closingStartedAt:FieldValue.serverTimestamp()},{merge:true});
  });
- const collections=['sales','purchases','expenses','payments','refunds','stock_movements','production_records'];
- const snapshots=await Promise.all(collections.map(name=>db.collection(name).where('status','==','Posted').limit(5000).get()));
- const pending=[];
- snapshots.forEach((snap,i)=>snap.forEach(d=>{
-  let dt;try{dt=dateOf(d.data());}catch(_){return;}
-  if(periodKey(dt)===period&&d.get('ledgerStatus')!=='posted')pending.push({collection:collections[i],id:d.id,ledgerStatus:d.get('ledgerStatus')||'pending'});
- }));
- if(pending.length){
-  await periodRef.set({status:'open',lastCloseError:'Unposted source transactions found',lastCloseCheckedAt:FieldValue.serverTimestamp()},{merge:true});
-  fail('failed-precondition','Cannot close period: '+pending.length+' posted source transactions are missing ledger entries. Retry them, then close again.',{pending:pending.slice(0,100)});
+ try{
+  const collections=['sales','purchases','expenses','payments','refunds','stock_movements','production_records'];
+  const snapshots=await Promise.all(collections.map(name=>db.collection(name).where('status','==','Posted').limit(5000).get()));
+  if(snapshots.some(s=>s.size===5000))fail('resource-exhausted','A source collection has 5,000 or more posted records. Reconcile the source data before closing.');
+  const pending=[];
+  snapshots.forEach((snap,i)=>snap.forEach(d=>{
+   let dt;try{dt=dateOf(d.data());}catch(_){return;}
+   if(periodKey(dt)===period&&d.get('ledgerStatus')!=='posted')pending.push({collection:collections[i],id:d.id,ledgerStatus:d.get('ledgerStatus')||'pending'});
+  }));
+  if(pending.length)fail('failed-precondition','Cannot close period: '+pending.length+' posted source transactions are missing ledger entries. Retry them, then close again.',{pending:pending.slice(0,100)});
+  const journals=await db.collection('journal_entries').where('period','==',period).where('status','==','Posted').get();
+  let debit=0,credit=0,invalid=[];
+  journals.forEach(d=>{
+   const dTotal=Number(d.get('totalDebit')||0),cTotal=Number(d.get('totalCredit')||0);
+   debit+=dTotal;credit+=cTotal;
+   if(!Number.isFinite(dTotal)||!Number.isFinite(cTotal)||Math.abs(dTotal-cTotal)>0.01)invalid.push(d.id);
+  });
+  if(invalid.length||Math.abs(debit-credit)>0.01)fail('failed-precondition','The period contains unbalanced journal entries: '+invalid.slice(0,20).join(', '));
+  await periodRef.set({period,status:'closed',closedBy:who.uid,closedAt:FieldValue.serverTimestamp(),journalCount:journals.size,totalDebit:Number(debit.toFixed(2)),totalCredit:Number(credit.toFixed(2))},{merge:true});
+  return {success:true,period,journalCount:journals.size,totalDebit:Number(debit.toFixed(2))};
+ }catch(e){
+  const current=await periodRef.get();
+  if(current.exists&&current.get('status')==='closing')await periodRef.set({status:'open',lastCloseError:String(e.message||e),lastCloseCheckedAt:FieldValue.serverTimestamp()},{merge:true});
+  throw e;
  }
- const journals=await db.collection('journal_entries').where('period','==',period).where('status','==','Posted').get();
- let debit=0,credit=0;journals.forEach(d=>{debit+=Number(d.get('totalDebit')||0);credit+=Number(d.get('totalCredit')||0);});
- if(Math.abs(debit-credit)>0.01){
-  await periodRef.set({status:'open',lastCloseError:'Unbalanced journal totals'},{merge:true});
-  fail('failed-precondition','The period trial balance is not balanced.');
- }
- await periodRef.set({period,status:'closed',closedBy:who.uid,closedAt:FieldValue.serverTimestamp(),journalCount:journals.size,totalDebit:Number(debit.toFixed(2)),totalCredit:Number(credit.toFixed(2))},{merge:true});
- return {success:true,period,journalCount:journals.size,totalDebit:Number(debit.toFixed(2))};
 });
 
 exports.reopenAccountingPeriod=onCall({region:REGION},async request=>{
