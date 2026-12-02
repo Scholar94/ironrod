@@ -10,7 +10,8 @@ A mobile-first Progressive Web App for a building-materials business. The applic
 - Purchases, expenses, block-production and delivery registers.
 - Double-entry journal entry screen with balanced debit/credit validation.
 - Internal audit checks and management report exports.
-- Google Drive upload gateway (Google Apps Script) with Firebase ID-token verification.
+- Google Drive upload gateway (Google Apps Script) with Firebase ID-token and active staff-role verification.
+- Owner-controlled daily Firestore JSON backups to private Google Drive, plus a conservative create-only restore utility.
 - Firestore security rules and index configuration.
 - Setup, data model and acceptance documentation.
 
@@ -82,7 +83,7 @@ Deploy the contents of `segun-success-app/` to GitHub Pages (Settings → Pages 
 
 ## 6. Testing
 
-Run `node --check segun-success-app/src/app.js` for loader syntax. Run `node segun-success-app/scripts/extract-app-source.mjs` and then `node --check segun-success-app/src/app.full.js` for the application module. Use `docs/ACCEPTANCE.md` for manual integration testing. Firebase and live Drive tests must be run after configuration; they cannot be marked passed beforehand.
+Run `node --check segun-success-app/src/app.js` for loader syntax. Run `node segun-success-app/scripts/extract-app-source.mjs` and then `node --check segun-success-app/src/app.full.js` for the application module. The Pages workflow now runs these checks and the static smoke test before publishing. Use `docs/ACCEPTANCE.md` and `docs/BACKUP_RECOVERY.md` for manual integration and recovery testing. Firebase and live Drive tests must be run after configuration; they cannot be marked passed beforehand.
 
 ## 7. Free-tier notes
 
