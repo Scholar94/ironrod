@@ -54,7 +54,7 @@ async function postSource(collection,id,data){
    if(!a||a.active===false||!['asset','liability','equity','income','contra_income','expense'].includes(a.type)||!['debit','credit'].includes(a.normalBalance)) throw new Error('Account '+line.accountCode+' is missing, inactive or has an invalid account type.');
   }
   if(collection==='expenses'){const expense=accounts.get(String(data.expenseAccountCode||L.ACCOUNT.OPERATING_EXPENSE));if(!expense||expense.type!=='expense')throw new Error('Expense account must be an active expense account.');}
-  if(collection==='payments'){const counter=accounts.get(String(data.counterAccountCode||(String(data.direction||data.type||'received').toLowerCase()==='paid'?L.ACCOUNT.PAYABLES:L.ACCOUNT.RECEIVABLES)));if(!counter||counter.active===false)throw new Error('Payment counter account is missing or inactive.');}
+  if(collection==='payments'){const direction=String(data.direction||data.type||'received').toLowerCase();const outgoing=['paid','payment','supplier_payment','out'].includes(direction);const counter=accounts.get(String(data.counterAccountCode||(outgoing?L.ACCOUNT.PAYABLES:L.ACCOUNT.RECEIVABLES)));if(!counter||counter.active===false)throw new Error('Payment counter account is missing or inactive.');}
   await assertOpenPeriod(dt);
  }catch(e){
   const errorDoc={ledgerStatus:'error',ledgerError:String(e.message||e),retryLedger:FieldValue.delete(),ledgerCheckedAt:FieldValue.serverTimestamp()};
