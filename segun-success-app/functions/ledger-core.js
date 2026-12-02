@@ -96,6 +96,16 @@ function buildPayment(doc) {
   ]);
   throw new Error('Payment direction must be received or paid.');
 }
+function buildSupplierReturn(doc) {
+  const total=money(doc.total??doc.amount,'Supplier return total');
+  const tax=money(doc.taxAmount??0,'Supplier return tax');
+  const net=money(doc.subtotal??(total-tax),'Supplier return subtotal');
+  if(Math.abs(net+tax-total)>0.01) throw new Error('Supplier return subtotal plus tax must equal total.');
+  const lines=[line(ACCOUNT.PAYABLES,total,0,'Supplier credit note / return')];
+  lines.push(line(String(doc.inventoryAccountCode||ACCOUNT.RAW_MATERIALS),0,net,'Inventory returned to supplier'));
+  if(tax)lines.push(line(ACCOUNT.INPUT_VAT,0,tax,'Reverse input VAT on supplier return'));
+  return normaliseLines(lines);
+}
 function buildRefund(doc) {
   const total=money(doc.total??doc.amount,'Refund total');
   const tax=money(doc.taxAmount??0,'Refund tax');
@@ -137,4 +147,4 @@ function buildProduction(doc) {
   if(output>input) lines.push(line(ACCOUNT.PRODUCTION_VARIANCE,0,output-input,'Production cost variance'));
   return normaliseLines(lines);
 }
-module.exports={ACCOUNT,DEFAULT_ACCOUNTS,money,line,normaliseLines,buildSale,buildPurchase,buildExpense,buildPayment,buildRefund,buildStockMovement,buildProduction};
+module.exports={ACCOUNT,DEFAULT_ACCOUNTS,money,line,normaliseLines,buildSale,buildPurchase,buildExpense,buildPayment,buildRefund,buildSupplierReturn,buildStockMovement,buildProduction};
