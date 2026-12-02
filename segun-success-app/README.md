@@ -16,13 +16,13 @@ A mobile-first Progressive Web App for a building-materials business. The applic
 - Google Drive upload gateway (Google Apps Script) with Firebase ID-token and active staff-role verification.
 - Owner-controlled daily Firestore JSON backups to private Google Drive, plus a conservative create-only restore utility.
 - Firestore security rules and index configuration.
-- Setup, data model and acceptance documentation.
+- Setup, data model and acceptance documentation, including the Drive backup/restore deployment runbook.
 
 ## Important project status
 
 This is a configurable application foundation, **not a verified live production deployment**. The Firebase project values, owner account, Drive folder and Apps Script URL must be supplied by the business owner. No real business data is included.
 
-The Apps Script accounting gateway and Finance Control Centre source are included, but the gateway is not live until the business owner creates and deploys the Apps Script Web App, links it to the Firebase Google Cloud project, configures Script Properties and installs the scheduled trigger. Existing transaction field names must be verified against `docs/ACCOUNTING_AND_BANK_RECONCILIATION.md`. Do not use reports as statutory financial statements until opening balances, source postings and bank reconciliations have been independently reviewed.
+The Apps Script accounting gateway, Drive upload endpoint, private Firestore backup, create-only restore and Finance Control Centre source are included. They are not live until the business owner updates and deploys the Apps Script Web App, links it to the Firebase Google Cloud project, configures Script Properties, authorises Google Drive access and installs the scheduled triggers. The live Drive connection and restore test must be run by the owner; a source-code commit alone does not constitute a successful production test. Existing transaction field names must be verified against `docs/ACCOUNTING_AND_BANK_RECONCILIATION.md`. Do not use reports as statutory financial statements until opening balances, source postings and bank reconciliations have been independently reviewed.
 
 Automated audit checks are internal control checks, not an independent statutory audit.
 
@@ -109,3 +109,5 @@ Run `node --check src/app.js` and `node segun-success-app/scripts/extract-app-so
 Firebase Spark, GitHub Pages and Apps Script have quotas and product-specific limits. Firebase Cloud Functions require Blaze and a linked Cloud Billing account; the no-cost invocation tier does not remove the billing-account requirement and deployment storage can incur charges. Large-scale scheduled Firestore exports, SMS, WhatsApp and guaranteed push delivery may also require paid infrastructure. This repository does not automatically enable paid billing. Monitor provider quotas and stop before any paid upgrade.
 
 See `docs/ACCOUNTING_AND_BANK_RECONCILIATION.md` for the full posting schema, reconciliation process, deployment steps and limitations.
+
+See `docs/APPS_SCRIPT_ACCOUNTING_DEPLOYMENT.md` for the complete Google Apps Script, Drive upload, scheduled backup, restore and acceptance procedure.
