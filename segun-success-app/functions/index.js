@@ -415,7 +415,8 @@ exports.reopenAccountingPeriod=onCall({region:REGION},async request=>{
 
 exports.postFinancialDocument=onCall({region:REGION},async request=>{
  const who=await actor(request);
- const {collection,id,overrides={}}=request.data||{};
+ const {collection,id}=request.data||{};
+ const overrides=(request.data&&request.data.overrides)||{};
  if(!SOURCE_BUILDERS[collection]||!id)fail('invalid-argument','Choose a supported source collection and transaction document ID.');
  const allowed={
   sales:['completed','paid','approved','posted'],
