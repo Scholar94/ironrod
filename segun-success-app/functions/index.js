@@ -363,7 +363,7 @@ exports.closeAccountingPeriod=onCall({region:REGION},async request=>{
   for(const bank of bankAccounts.docs){
    const reports=await db.collection('bank_reconciliations').where('bankAccountId','==',bank.id).get();
    const periodReports=reports.docs.filter(r=>{const d=r.get('endDate');return d&&periodKey(d.toDate())===period;});
-   if(!periodReports.some(r=>['reviewed','reviewed_with_outstanding_items'].includes(r.get('status'))))unreviewedBanks.push({bankAccountId:bank.id,bankName:bank.get('bankName')||''});
+   if(!periodReports.length||!periodReports.every(r=>['reviewed','reviewed_with_outstanding_items'].includes(r.get('status'))))unreviewedBanks.push({bankAccountId:bank.id,bankName:bank.get('bankName')||''});
   }
   if(unreviewedBanks.length)fail('failed-precondition','Cannot close period until every active bank account has a reviewed reconciliation for the period.',{unreviewedBanks});
   const journals=await db.collection('journal_entries').where('period','==',period).where('status','==','Posted').get();
