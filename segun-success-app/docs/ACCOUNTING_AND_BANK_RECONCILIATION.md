@@ -48,7 +48,7 @@ All automatic posting triggers require the source record to be saved with `statu
 ### Sales (`sales/{id}`)
 - `status`: `Posted`
 - `date`, `subtotal`, `taxAmount`, `total`
-- `paidAmount` and `paymentMethod` (`cash`, `bank`, `bank_transfer`, `transfer`, `pos`, `online`, `cheque` or `mobile_money`)
+- `paidAmount` and `paymentMethod` (`cash`, `bank`, `bank_transfer`, `bank transfer`, `bank-transfer`, `transfer`, `pos`, `card`, `online`, `cheque` or `mobile_money`)
 - `costOfGoodsSold` and optional `inventoryAccountCode` (defaults to `1200`; use `1210` for finished goods when appropriate)
 - optional `invoiceNumber`, `createdBy` and `description`
 
@@ -58,7 +58,7 @@ All automatic posting triggers require the source record to be saved with `statu
 
 ### Expenses (`expenses/{id}`)
 - `status`, `date`, `subtotal`, `taxAmount`, `total`
-- `paidAmount`, `paymentMethod` and optional `expenseAccountCode` (must point to an active account of type `expense`; defaults to `6000`)
+- `paidAmount` (defaults to zero, so an expense is treated as unpaid unless the amount paid is explicitly supplied), `paymentMethod` and optional `expenseAccountCode` (must point to an active account of type `expense`; defaults to `6000`)
 
 ### Additional receipts and payments (`payments/{id}`)
 - `status`, `date`, `amount`, `direction` and `paymentMethod`
