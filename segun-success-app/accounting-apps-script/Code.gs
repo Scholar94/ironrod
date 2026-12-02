@@ -221,7 +221,7 @@ function listDriveBackups_(u){
  items.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));return {items:items.slice(0,50),folderUrl:driveFolder_().getUrl()};
 }
 function readBackupFile_(fileId){
- const f=DriveApp.getFileById(String(fileId||'')),root=driveFolder_(),parents=f.getParents(),inside=false;
+ const f=DriveApp.getFileById(String(fileId||'')),root=driveFolder_(),parents=f.getParents();let inside=false;
  while(parents.hasNext())if(parents.next().getId()===root.getId())inside=true;
  if(!inside)throw new Error('The selected file is not inside the configured SEGUN SUCCESS Drive folder.');
  if(f.getSize()>50*1024*1024)throw new Error('Backup is larger than the 50 MB safe restore limit.');
