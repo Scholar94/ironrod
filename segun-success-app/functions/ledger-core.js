@@ -33,10 +33,10 @@ function normaliseLines(lines) {
   if(result.length<2||Math.abs(debit-credit)>0.009) throw new Error('Journal is not balanced.');
   return {lines:result,totalDebit:debit,totalCredit:credit};
 }
-function accountForSettlement(method) {
+function accountForSettlement(method, bankLedgerAccountCode) {
   if(!method)throw new Error('Payment method is required when a cash or bank movement is recorded.');
   const value=String(method).toLowerCase().trim();
-  if(['bank','transfer','bank_transfer','bank transfer','bank-transfer','pos','card','online','cheque','mobile_money','mobile money'].includes(value)) return ACCOUNT.BANK;
+  if(['bank','transfer','bank_transfer','bank transfer','bank-transfer','pos','card','online','cheque','mobile_money','mobile money'].includes(value)) return String(bankLedgerAccountCode||ACCOUNT.BANK);
   if(['cash','cash_on_hand','cash on hand'].includes(value)) return ACCOUNT.CASH;
   throw new Error('Unsupported payment method: '+value+'. Use cash or a recognised bank settlement method.');
 }
@@ -48,7 +48,7 @@ function buildSale(doc) {
   const paid=money(doc.paidAmount??(doc.paymentStatus==='Paid'?total:0),'Sale paid amount');
   if(paid>total) throw new Error('Sale paid amount cannot exceed invoice total.');
   const lines=[];
-  if(paid) lines.push(line(accountForSettlement(doc.paymentMethod),paid,0,'Sale receipt'));
+  if(paid) lines.push(line(accountForSettlement(doc.paymentMethod,doc.bankLedgerAccountCode),paid,0,'Sale receipt'));
   if(total-paid) lines.push(line(ACCOUNT.RECEIVABLES,total-paid,0,'Customer balance'));
   lines.push(line(ACCOUNT.SALES,0,net,'Sales revenue'));
   if(tax) lines.push(line(ACCOUNT.OUTPUT_VAT,0,tax,'Output VAT'));
