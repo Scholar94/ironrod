@@ -113,8 +113,8 @@
     <label>Bank account<select name="bankAccountId" id="reconcile-bank" required></select></label>
     <label>Statement start<input type="date" name="startDate" required></label>
     <label>Statement end<input type="date" name="endDate" required></label>
-    <label>Statement opening balance (₦)<input type="number" name="statementOpeningBalance" step="0.01"></label>
-    <label>Statement closing balance (₦)<input type="number" name="statementClosingBalance" step="0.01"></label>
+    <label>Statement opening balance (₦)<input type="number" name="statementOpeningBalance" step="0.01" required></label>
+    <label>Statement closing balance (₦)<input type="number" name="statementClosingBalance" step="0.01" required></label>
     <button class="primary">Run reconciliation</button>
    </form>
    <div id="reconcile-result"></div>
