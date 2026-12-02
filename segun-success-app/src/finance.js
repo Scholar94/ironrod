@@ -37,9 +37,32 @@ async function refreshChart(){try{const snap=await getDocs(query(collection(db,'
 $('#chart-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,f=new FormData(form);try{const r=await callable('createChartAccount',{code:f.get('code').trim().toUpperCase(),name:f.get('name').trim(),type:f.get('type'),normalBalance:f.get('normalBalance')});toast('Created account '+r.code);form.reset();await refreshChart();}catch(err){toast(err.message);}});
 async function refreshBanks(){try{const snap=await getDocs(query(collection(db,'bank_accounts'),orderBy('bankName')));bankAccounts=snap.docs.map(d=>({id:d.id,...d.data()}));const opts=bankAccounts.map(b=>'<option value="'+escapeHtml(b.id)+'">'+escapeHtml(b.bankName+' — '+b.accountName+' ••••'+b.accountNumberMasked)+'</option>').join('');$('#import-bank').innerHTML=opts||'<option value="">Add a bank account first</option>';$('#reconcile-bank').innerHTML=opts||'<option value="">Add a bank account first</option>';$('#bank-list').innerHTML=showTable(['Bank','Account','Last 4','Ledger','Status'],bankAccounts.map(b=>[b.bankName,b.accountName,b.accountNumberMasked,b.ledgerAccountCode,b.active===false?'Inactive':'Active']));}catch(e){$('#bank-list').textContent=e.message;}}
 $('#bank-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,f=new FormData(form);try{const ledgerCode=f.get('ledgerAccountCode').trim().toUpperCase();const existing=await getDocs(query(collection(db,'bank_accounts'),where('ledgerAccountCode','==',ledgerCode),where('active','==',true),limit(1)));if(!existing.empty)throw new Error('That ledger account is already linked to another active bank account. Create a separate asset sub-account first.');await addDoc(collection(db,'bank_accounts'),{bankName:f.get('bankName').trim(),accountName:f.get('accountName').trim(),accountNumberMasked:f.get('accountNumberMasked'),ledgerAccountCode:ledgerCode,active:true,createdBy:currentUser.uid,createdAt:serverTimestamp()});form.reset();await refreshBanks();toast('Bank account added.');}catch(err){toast(err.message);}});
-function parseCsv(text){const rows=[];let row=[],field='',quoted=false;for(let i=0;i<text.length;i++){const ch=text[i];if(ch==='"'&&quoted&&text[i+1]==='"'){field+='"';i++;}else if(ch==='"'){quoted=!quoted;}else if(ch===','&&!quoted){row.push(field);field='';}else if((ch==='
-'||ch==='\r')&&!quoted){if(ch==='\r'&&text[i+1]==='
-')i++;row.push(field);if(row.some(x=>x.trim()))rows.push(row);row=[];field='';}else field+=ch;}row.push(field);if(row.some(x=>x.trim()))rows.push(row);if(rows.length<2)throw new Error('CSV needs a header and at least one data row.');const heads=rows.shift().map(x=>x.trim().toLowerCase().replace(/[ _-]/g,''));const find=(...names)=>heads.findIndex(x=>names.includes(x));const dateI=find('date','transactiondate','valuedate'),amountI=find('amount','signedamount'),debitI=find('debit','withdrawal'),creditI=find('credit','deposit'),refI=find('reference','ref','transactionreference'),descI=find('description','details','narration','memo');if(dateI<0||(amountI<0&&debitI<0&&creditI<0))throw new Error('CSV must contain date and amount columns, or date plus debit/credit columns.');return rows.map(r=>{const rawDate=(r[dateI]||'').trim();let date=rawDate;if(/^\d{2}\/\d{2}\/\d{4}$/.test(rawDate)){const [d,m,y]=rawDate.split('/');date=y+'-'+m+'-'+d;}let amount;if(amountI>=0)amount=Number(String(r[amountI]||'').replace(/[₦,\s]/g,'').replace(/^\((.*)\)$/,'-$1'));else{const debit=Number(String(r[debitI]||'0').replace(/[₦,\s]/g,''))||0,credit=Number(String(r[creditI]||'0').replace(/[₦,\s]/g,''))||0;amount=credit-debit;}return {date,amount,reference:refI>=0?r[refI]||'':'',description:descI>=0?r[descI]||'':''};}).filter(x=>x.date&&Number.isFinite(x.amount)&&x.amount!==0);}
+function parseCsv(text){
+ const rows=[];let row=[],field='',quoted=false;
+ for(let i=0;i<text.length;i++){
+  const ch=text[i],code=text.charCodeAt(i);
+  if(ch==='"'&&quoted&&text[i+1]==='"'){field+='"';i++;}
+  else if(ch==='"'){quoted=!quoted;}
+  else if(ch===','&&!quoted){row.push(field);field='';}
+  else if((code===10||code===13)&&!quoted){if(code===13&&text.charCodeAt(i+1)===10)i++;row.push(field);if(row.some(x=>x.trim()))rows.push(row);row=[];field='';}
+  else field+=ch;
+ }
+ row.push(field);if(row.some(x=>x.trim()))rows.push(row);
+ if(rows.length<2)throw new Error('CSV needs a header and at least one data row.');
+ const heads=rows.shift().map(x=>x.trim().toLowerCase().replace(/[ _-]/g,''));
+ const find=(...names)=>heads.findIndex(x=>names.includes(x));
+ const dateI=find('date','transactiondate','valuedate'),amountI=find('amount','signedamount'),debitI=find('debit','withdrawal'),creditI=find('credit','deposit'),refI=find('reference','ref','transactionreference'),descI=find('description','details','narration','memo');
+ if(dateI<0||(amountI<0&&debitI<0&&creditI<0))throw new Error('CSV must contain date and amount columns, or date plus debit/credit columns.');
+ const parseMoney=value=>{const raw=String(value||'').trim().replace(/[₦,\\s]/g,'');if(!raw)return 0;const negative=/^\\(.*\\)$/.test(raw);const number=Number(raw.replace(/^\\((.*)\\)$/,'$1'));return negative?-number:number;};
+ return rows.map(r=>{
+  const rawDate=(r[dateI]||'').trim();let date=rawDate;
+  if(/^\\d{2}\\/\\d{2}\\/\\d{4}$/.test(rawDate)){const [d,m,y]=rawDate.split('/');date=y+'-'+m+'-'+d;}
+  let amount;
+  if(amountI>=0)amount=parseMoney(r[amountI]);
+  else amount=parseMoney(r[creditI])-parseMoney(r[debitI]);
+  return {date,amount,reference:refI>=0?r[refI]||'':'',description:descI>=0?r[descI]||'':''};
+ }).filter(x=>x.date&&Number.isFinite(x.amount)&&x.amount!==0);
+}
 $('#import-form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.currentTarget),file=f.get('csv');try{const lines=parseCsv(await file.text());if(lines.length>2000)throw new Error('Import is limited to 2,000 rows per upload.');const r=await callable('importBankStatementLines',{bankAccountId:f.get('bankAccountId'),lines});$('#import-result').textContent='Imported '+r.created+' rows; skipped '+r.duplicates+' duplicates.';toast('Bank statement import completed.');}catch(err){$('#import-result').textContent=err.message;}});
 $('#reconcile-form').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.currentTarget),out=$('#reconcile-result');
