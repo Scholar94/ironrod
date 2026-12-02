@@ -6,7 +6,7 @@ This package adds a server-authoritative accounting layer and a separate finance
 
 - Standard NGN chart of accounts with owner-only creation of additional accounts.
 - Automatic double-entry journals when a source document is marked exactly `status: "Posted"`.
-- Automatic postings for sales, purchases, expenses, payments, refunds, stock adjustments and block-production cost transfers.
+- Automatic postings for sales, purchases, expenses, payments, refunds, supplier returns, stock adjustments and block-production cost transfers.
 - Deterministic journal IDs to prevent duplicate journal posting when Firestore triggers retry.
 - Append-only journal entries; direct client creation, editing and deletion are denied by Firestore rules.
 - Source documents record `ledgerStatus`, `ledgerJournalId`, `ledgerPeriod` and any posting error. The Finance Control Centre also provides a controlled **Post an approved transaction** action for existing completed/approved source records.
@@ -67,6 +67,10 @@ All automatic posting triggers require the source record to be saved with `statu
 - optional `counterAccountCode` to settle a specific receivable, payable or other approved ledger account.
 
 **Avoid duplicate receipts:** `paidAmount` on a sale, purchase or expense already posts the initial payment portion. Create a separate `payments` record only for a later receipt/settlement that is not already included in that `paidAmount`.
+
+### Supplier returns (`supplier_returns/{id}`)
+- `status`, `date`, `subtotal`, `taxAmount`, `total` and optional `inventoryAccountCode` (defaults to `1200`).
+- The journal debits trade payables, credits inventory and reverses input VAT. If the supplier pays cash back later, record a separate incoming payment with `counterAccountCode: "2000"`.
 
 ### Refunds (`refunds/{id}`)
 - `status`, `date`, `subtotal`, `taxAmount`, `total`, `refundMethod`, optional `refundBankLedgerAccountCode`, and `costOfGoodsReversed` (or `cogsReversal`; supply explicit zero for a non-inventory refund)
