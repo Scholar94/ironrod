@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signedIn(){return request.auth!=null;}
+  function userDoc(){return get(/databases/$(database)/documents/users/$(request.auth.uid));}
+  function activeUser(){return signedIn() && userDoc().data.active!=false;}
+  function role(){return userDoc().data.role;}
+  function isOwner(){return activeUser() && role()=='owner';}
+  function isManager(){return activeUser() && role() in ['owner','manager'];}
+  function isAccountant(){return activeUser() && role() in ['owner','manager','accountant'];}
+  function isSales(){return activeUser() && role() in ['owner','manager','sales','cashier'];}
+  function isInventory(){return activeUser() && role() in ['owner','manager','inventory','storekeeper'];}
+  function validAuditFields(){return request.resource.data.keys().hasAll(['createdAt','createdBy']) && request.resource.data.createdBy==request.auth.uid;}
+  match /users/{uid}{
+   allow read:if activeUser()&&(request.auth.uid==uid||isManager());
+   allow create:if signedIn()&&request.auth.uid==uid&&request.resource.data.role=='customer'&&request.resource.data.keys().hasOnly(['displayName','email','role','active','createdAt']);
+   allow update:if isManager()&&!(resource.data.role=='owner'&&request.resource.data.role!='owner');
+   allow delete:if isOwner()&&resource.data.role!='owner';
+  }
+  match /products/{id}{allow read:if true;allow create,update:if isInventory();allow delete:if isOwner();}
+  match /stock_movements/{id}{allow read:if isInventory()||isAccountant();allow create:if isInventory()||isSales();allow update,delete:if false;}
+  match /customers/{id}{allow read:if activeUser();allow create,update:if isSales()||isManager();allow delete:if isOwner();}
+  match /suppliers/{id}{allow read:if activeUser();allow create,update:if isInventory()||isAccountant();allow delete:if isOwner();}
+  match /sales/{id}{allow read:if isSales()||isAccountant();allow create:if isSales()&&validAuditFields();allow update:if isManager()&&resource.data.status!='Posted';allow delete:if false;}
+  match /orders/{id}{allow read:if activeUser()||(resource.data.status=='Published');allow create:if signedIn()&&request.resource.data.status=='Pending';allow update:if isSales()||isManager();allow delete:if false;}
+  match /purchases/{id}{allow read:if isInventory()||isAccountant();allow create:if isInventory()&&validAuditFields();allow update:if isManager();allow delete:if false;}
+  match /expenses/{id}{allow read:if isAccountant()||isManager();allow create:if isAccountant()&&validAuditFields();allow update:if isManager()&&resource.data.status!='Posted';allow delete:if false;}
+  match /payments/{id}{allow read:if isAccountant()||isSales();allow create:if isSales()||isAccountant();allow update,delete:if false;}
+  match /journal_entries/{id}{allow read:if isAccountant();allow create:if isAccountant()&&validAuditFields()&&request.resource.data.totalDebit==request.resource.data.totalCredit;allow update,delete:if false;}
+  match /audit_logs/{id}{allow read:if isAccountant();allow create:if activeUser()&&request.resource.data.actorUid==request.auth.uid;allow update,delete:if false;}
+  match /audit_reports/{id}{allow read:if isAccountant();allow create:if isAccountant();allow update,delete:if false;}
+  match /production_records/{id}{allow read:if activeUser();allow create,update:if isInventory()||isManager();allow delete:if isOwner();}
+  match /deliveries/{id}{allow read:if activeUser();allow create,update:if isSales()||isManager();allow delete:if isOwner();}
+  match /uploaded_files/{id}{allow read:if activeUser();allow create:if activeUser()&&request.resource.data.createdBy==request.auth.uid;allow update,delete:if isManager();}
+  match /settings/{id}{allow read:if activeUser();allow create,update:if isOwner();allow delete:if false;}
+  match /notifications/{id}{allow read:if activeUser()&&resource.data.userId==request.auth.uid;allow create:if isManager();allow update:if activeUser()&&resource.data.userId==request.auth.uid;allow delete:if false;}
+  match /backups/{id}{allow read,create:if isOwner();allow update,delete:if false;}
+  match /{document=**}{allow read,write:if false;}
+ }
+}
