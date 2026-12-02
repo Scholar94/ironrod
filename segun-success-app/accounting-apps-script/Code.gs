@@ -162,10 +162,26 @@ function uploadDriveFile_(p,u){
  const file=folder.createFile(blob);file.setDescription('Uploaded by '+u.email+' ('+u.uid+'); category: '+category);
  return {fileId:file.getId(),fileName:file.getName(),url:file.getUrl(),category,folderId:folder.getId()};
 }
+function serialiseBackupValue_(v){
+ if(v instanceof Date)return {$firestoreTimestamp:v.toISOString()};
+ if(Array.isArray(v))return v.map(serialiseBackupValue_);
+ if(v&&typeof v==='object'){const o={};Object.keys(v).forEach(k=>o[k]=serialiseBackupValue_(v[k]));return o;}
+ return v;
+}
+function deserialiseBackupValue_(v){
+ if(Array.isArray(v))return v.map(deserialiseBackupValue_);
+ if(v&&typeof v==='object'){
+  const keys=Object.keys(v);
+  if(keys.length===1&&keys[0]==='$firestoreTimestamp')return new Date(v.$firestoreTimestamp);
+  const o={};keys.forEach(k=>o[k]=deserialiseBackupValue_(v[k]));return o;
+ }
+ return v;
+}
 function backupSnapshot_(collections){
  const snapshot={format:'segun-success-firestore-backup',version:1,projectId:project_(),createdAt:new Date().toISOString(),collections:{}},counts={};
  collections.forEach(col=>{
-  const docs=fsList_(col);snapshot.collections[col]=docs.map(x=>({id:x.id,data:x.data}));
+  const docs=fsList_(col);if(docs.length>=10000)throw new Error('Backup stopped safely: collection '+col+' reached the 10,000-document export cap. Split or export that collection separately before relying on a complete backup.');
+  snapshot.collections[col]=docs.map(x=>({id:x.id,data:serialiseBackupValue_(x.data)}));
   counts[col]=docs.length;
  });
  snapshot.collectionCounts=counts;
@@ -218,7 +234,7 @@ function restoreSnapshotCreateOnly_(snapshot,allowedCollections){
   const docs=snapshot.collections[col]||[];let made=0,skipped=0;
   docs.forEach(item=>{
    if(!item||!item.id||!item.data){report.errors.push(col+': invalid document entry');return;}
-   try{if(fsGet_(col+'/'+item.id)){skipped++;report.skippedExisting++;}else if(fsCreate_(col+'/'+item.id,item.data)){made++;report.created++;}else{skipped++;report.skippedExisting++;}}
+   try{if(fsGet_(col+'/'+item.id)){skipped++;report.skippedExisting++;}else if(fsCreate_(col+'/'+item.id,deserialiseBackupValue_(item.data))){made++;report.created++;}else{skipped++;report.skippedExisting++;}}
    catch(e){report.errors.push(col+'/'+item.id+': '+String(e.message||e));}
   });
   report.collections[col]={created:made,skippedExisting:skipped,backupDocuments:docs.length};
@@ -246,7 +262,7 @@ function backupRestoreTest_(u){
  if(!fsCreate_(path,expected))throw new Error('Could not create isolated backup/restore test record.');
  let file=null;
  try{
-  const snap={format:'segun-success-firestore-backup',version:1,projectId:project_(),createdAt:new Date().toISOString(),backupKind:'restore_test',collections:{backup_restore_tests:[{id,data:expected}]},collectionCounts:{backup_restore_tests:1}};
+  const snap={format:'segun-success-firestore-backup',version:1,projectId:project_(),createdAt:new Date().toISOString(),backupKind:'restore_test',collections:{backup_restore_tests:[{id,data:serialiseBackupValue_(expected)}]},collectionCounts:{backup_restore_tests:1}};
   const root=driveFolder_(),name='SEGUN-SUCCESS-RESTORE-TEST-'+id+'.json';
   file=root.createFile(Utilities.newBlob(JSON.stringify(snap),'application/json',name));
   deleteDocument_(path);
