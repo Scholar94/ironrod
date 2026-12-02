@@ -409,7 +409,7 @@ exports.reopenAccountingPeriod=onCall({region:REGION},async request=>{
 
 exports.postFinancialDocument=onCall({region:REGION},async request=>{
  const who=await actor(request);
- const {collection,id}=request.data||{};
+ const {collection,id,overrides={}}=request.data||{};
  if(!SOURCE_BUILDERS[collection]||!id)fail('invalid-argument','Choose a supported source collection and transaction document ID.');
  const allowed={
   sales:['completed','paid','approved','posted'],
@@ -426,14 +426,25 @@ exports.postFinancialDocument=onCall({region:REGION},async request=>{
  if(status==='posted'&&data.ledgerStatus==='posted')return {success:true,message:'Already posted.',journalId:data.ledgerJournalId};
  if(!allowed[collection].includes(status))fail('failed-precondition','This transaction is not in an approved/completed state. Current status: '+(data.status||'missing')+'.');
  if(data.ledgerStatus==='posted')fail('already-exists','This transaction already has a journal entry.');
+ const permitted=['costOfGoodsSold','costOfGoodsReversed','inventoryAccountCode','expenseAccountCode','bankLedgerAccountCode','refundBankLedgerAccountCode','counterAccountCode','paidAmount','paymentMethod','refundMethod'];
+ const patch={};
+ for(const key of permitted){
+  if(overrides[key]===undefined||overrides[key]===null||overrides[key]==='')continue;
+  if(['costOfGoodsSold','costOfGoodsReversed','paidAmount'].includes(key)){
+   const value=Number(overrides[key]);if(!Number.isFinite(value)||value<0)fail('invalid-argument',key+' must be a non-negative number.');patch[key]=value;
+  }else patch[key]=String(overrides[key]).trim();
+ }
+ const postData={...data,...patch};
  let dt,posting;
  try{
-  dt=dateOf(data);await assertOpenPeriod(dt);posting=SOURCE_BUILDERS[collection](data);
+  dt=dateOf(postData);await assertOpenPeriod(dt);posting=SOURCE_BUILDERS[collection](postData);
   const accounts=await getAccounts();
-  for(const line of posting.lines){const a=accounts.get(line.accountCode);if(!a||a.active===false||!['asset','liability','equity','income','contra_income','expense'].includes(a.type))throw new Error('Missing or inactive ledger account '+line.accountCode+'.');}
-  if(collection==='expenses'){const a=accounts.get(String(data.expenseAccountCode||L.ACCOUNT.OPERATING_EXPENSE));if(!a||a.type!=='expense')throw new Error('Expense account must be an active expense account.');}
+  for(const line of posting.lines){const account=accounts.get(line.accountCode);if(!account||account.active===false||!['asset','liability','equity','income','contra_income','expense'].includes(account.type))throw new Error('Missing or inactive ledger account '+line.accountCode+'.');}
+  if(postData.inventoryAccountCode){const account=accounts.get(String(postData.inventoryAccountCode));if(!account||account.type!=='asset'||account.active===false)throw new Error('Inventory account must be an active asset account.');}
+  if(postData.bankLedgerAccountCode||postData.refundBankLedgerAccountCode){const code=String(postData.refundBankLedgerAccountCode||postData.bankLedgerAccountCode);const account=accounts.get(code);if(!account||account.type!=='asset'||account.active===false)throw new Error('Bank settlement account must be an active asset account.');}
+  if(collection==='expenses'){const account=accounts.get(String(postData.expenseAccountCode||L.ACCOUNT.OPERATING_EXPENSE));if(!account||account.type!=='expense'||account.active===false)throw new Error('Expense account must be an active expense account.');}
  }catch(e){fail('failed-precondition','Transaction cannot be posted: '+String(e.message||e));}
- await ref.set({previousOperationalStatus:data.status,status:'Posted',postedBy:who.uid,postedAt:FieldValue.serverTimestamp(),ledgerStatus:'pending',ledgerPeriod:periodKey(dt),ledgerRequestedBy:who.uid,ledgerRequestedAt:FieldValue.serverTimestamp()},{merge:true});
+ await ref.set({...patch,previousOperationalStatus:data.status,status:'Posted',postedBy:who.uid,postedAt:FieldValue.serverTimestamp(),ledgerStatus:'pending',ledgerPeriod:periodKey(dt),ledgerRequestedBy:who.uid,ledgerRequestedAt:FieldValue.serverTimestamp()},{merge:true});
  return {success:true,message:'Posting requested. Refresh the journal list shortly to confirm the new journal.',sourceId:id};
 });
 
