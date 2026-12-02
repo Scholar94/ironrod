@@ -4,7 +4,11 @@
  * Script Properties: FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY.
  * Requires scopes: script.external_request, datastore, userinfo.email.
  */
-const CFG = { REGION:'', COLLECTIONS:['sales','purchases','expenses','payments','refunds','supplier_returns','stock_movements','production_records'] };
+const CFG = {
+ REGION:'',
+ COLLECTIONS:['sales','purchases','expenses','payments','refunds','supplier_returns','stock_movements','production_records'],
+ BACKUP_COLLECTIONS:['users','products','stock_movements','customers','suppliers','sales','orders','purchases','expenses','payments','journal_entries','audit_logs','audit_reports','production_records','deliveries','uploaded_files','settings','refunds','supplier_returns','chart_of_accounts','bank_accounts','bank_statement_lines','bank_reconciliations','accounting_periods','bank_match_index','notifications','backups','backup_restore_tests']
+};
 const A = {CASH:'1000',BANK:'1010',AR:'1100',RAW:'1200',FINISHED:'1210',INPUT_VAT:'1300',AP:'2000',OUTPUT_VAT:'2100',WAGES:'2200',OVERHEAD:'2300',CAPITAL:'3000',RETAINED:'3100',SALES:'4000',RETURNS:'4050',COGS:'5000',OPEX:'6000',STOCK_LOSS:'6100',STOCK_GAIN:'4200',VARIANCE:'6200'};
 const ACCOUNTS = [
  ['1000','Cash on hand','asset','debit'],['1010','Bank','asset','debit'],['1100','Trade receivables','asset','debit'],['1200','Raw materials inventory','asset','debit'],['1210','Finished goods inventory','asset','debit'],['1300','Input VAT recoverable','asset','debit'],['2000','Trade payables','liability','credit'],['2100','Output VAT payable','liability','credit'],['2200','Wages payable','liability','credit'],['2300','Manufacturing overhead clearing','liability','credit'],['3000','Owner capital','equity','credit'],['3100','Retained earnings','equity','credit'],['4000','Sales revenue','income','credit'],['4050','Sales returns and allowances','contra_income','debit'],['4100','Other income','income','credit'],['5000','Cost of goods sold','expense','debit'],['6000','Operating expenses','expense','debit'],['6100','Stock losses','expense','debit'],['6200','Production variance','expense','debit']
@@ -60,7 +64,7 @@ function encodeValue_(v){
 }
 function decodeDoc_(d){return decodeFields_(d.fields||{});}
 function decodeFields_(f){const o={};Object.keys(f).forEach(k=>o[k]=decodeValue_(f[k]));return o;}
-function decodeValue_(v){if('stringValue'in v)return v.stringValue;if('integerValue'in v)return Number(v.integerValue);if('doubleValue'in v)return v.doubleValue;if('booleanValue'in v)return v.booleanValue;if('nullValue'in v)return null;if('timestampValue'in v)return v.timestampValue;if('arrayValue'in v)return (v.arrayValue.values||[]).map(decodeValue_);if('mapValue'in v)return decodeFields_(v.mapValue.fields||{});return null;}
+function decodeValue_(v){if('stringValue'in v)return v.stringValue;if('integerValue'in v)return Number(v.integerValue);if('doubleValue'in v)return v.doubleValue;if('booleanValue'in v)return v.booleanValue;if('nullValue'in v)return null;if('timestampValue'in v)return new Date(v.timestampValue);if('arrayValue'in v)return (v.arrayValue.values||[]).map(decodeValue_);if('mapValue'in v)return decodeFields_(v.mapValue.fields||{});return null;}
 function dispatch_(a,p,u){
  switch(a){
  case 'initialiseAccounting':return initAccounts_(u);
@@ -76,6 +80,12 @@ function dispatch_(a,p,u){
  case 'finaliseBankReconciliation':return finalise_(p,u);
  case 'closeAccountingPeriod':return closePeriod_(p,u);
  case 'reopenAccountingPeriod':return reopenPeriod_(p,u);
+ case 'driveStatus':return driveStatus_(u);
+ case 'upload':return uploadDriveFile_(p,u);
+ case 'createDriveBackup':return createDriveBackup_(u);
+ case 'listDriveBackups':return listDriveBackups_(u);
+ case 'restoreDriveBackup':return restoreDriveBackup_(p,u);
+ case 'backupRestoreTest':return backupRestoreTest_(u);
  default:throw new Error('Unsupported accounting action: '+a);
  }
 }
@@ -128,6 +138,123 @@ function manualMatch_(p,u){if(String(p.reason||'').trim().length<10)throw new Er
 function finalise_(p,u){const r=fsGet_('bank_reconciliations/'+p.reconciliationId);if(!r||r.status!=='review_required')throw new Error('Reconciliation is missing or already reviewed.');if(String(p.reviewNote||'').trim().length<20)throw new Error('Review note must contain at least 20 characters.');const diff=(r.unmatchedStatement||[]).length||(r.unmatchedBooks||[]).length||Math.abs(r.statementBalanceVariance||0)>.01||Math.abs(r.bookToStatementNetDifference||0)>.01||Math.abs(r.openingBalanceDifference||0)>.01||Math.abs(r.closingBalanceDifference||0)>.01;const status=diff?'reviewed_with_outstanding_items':'reviewed';fsWrite_('bank_reconciliations/'+p.reconciliationId,{status,reviewedBy:u.uid,reviewedAt:new Date(),reviewNote:p.reviewNote},true);audit_(u,'bank_reconciliation_reviewed',p.reconciliationId,{status,reviewNote:p.reviewNote});return {status};}
 function closePeriod_(p,u){if(!['owner','manager'].includes(u.role))throw new Error('Only owner or manager can close a period.');if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.period||''))throw new Error('Period must be YYYY-MM.');const pending=[];CFG.COLLECTIONS.forEach(c=>fsList_(c).forEach(x=>{const d=x.data;if(String(d.status||'').toLowerCase()==='posted'&&period_(date_(d))===p.period&&d.ledgerStatus!=='posted')pending.push(c+'/'+x.id);}));if(pending.length)throw new Error('Cannot close period: '+pending.length+' source records are not posted.');const journals=fsList_('journal_entries').filter(x=>x.data.period===p.period&&x.data.status==='Posted');let debit=0,credit=0,bad=[];journals.forEach(x=>{const d=Number(x.data.totalDebit||0),c=Number(x.data.totalCredit||0);debit+=d;credit+=c;if(!isFinite(d)||!isFinite(c)||Math.abs(d-c)>.01)bad.push(x.id);});if(bad.length||Math.abs(debit-credit)>.01)throw new Error('Period journals are not balanced.');const banks=fsList_('bank_accounts').filter(x=>x.data.active!==false);const reports=fsList_('bank_reconciliations');const missing=banks.filter(b=>!reports.some(r=>r.data.bankAccountId===b.id&&period_(new Date(r.data.endDate))===p.period&&['reviewed','reviewed_with_outstanding_items'].includes(r.data.status)));if(missing.length)throw new Error('Every active bank account must have a reviewed reconciliation: '+missing.map(x=>x.data.bankName||x.id).join(', '));fsWrite_('accounting_periods/'+p.period,{period:p.period,status:'closed',closedBy:u.uid,closedAt:new Date(),journalCount:journals.length,totalDebit:+debit.toFixed(2),totalCredit:+credit.toFixed(2)},true);audit_(u,'accounting_period_closed',p.period,{journalCount:journals.length});return {period:p.period,journalCount:journals.length,totalDebit:+debit.toFixed(2)};}
 function reopenPeriod_(p,u){if(u.role!=='owner'||String(p.reason||'').trim().length<10)throw new Error('Only owner can reopen a period with a reason of at least 10 characters.');const d=fsGet_('accounting_periods/'+p.period);if(!d||d.status!=='closed')throw new Error('Only a closed period can be reopened.');fsWrite_('accounting_periods/'+p.period,{status:'open',reopenedBy:u.uid,reopenedAt:new Date(),reopenReason:p.reason},true);audit_(u,'accounting_period_reopened',p.period,{reason:p.reason});return {period:p.period,status:'open'};}
+
+/* Google Drive connection, private backups and create-only restore. */
+function requireOwner_(u){if(!u||u.role!=='owner')throw new Error('Only the active business owner can manage Drive backups and restore data.');}
+function driveFolder_(){
+ const props=PropertiesService.getScriptProperties(),saved=props.getProperty('DRIVE_BACKUP_FOLDER_ID');
+ if(saved){try{return DriveApp.getFolderById(saved);}catch(e){props.deleteProperty('DRIVE_BACKUP_FOLDER_ID');}}
+ const folder=DriveApp.createFolder('SEGUN SUCCESS — Private Business Files and Backups');
+ folder.setDescription('Private business uploads and Firestore JSON backups for Firebase project '+project_()+'.');
+ props.setProperty('DRIVE_BACKUP_FOLDER_ID',folder.getId());
+ return folder;
+}
+function driveStatus_(u){requireOwner_(u);const f=driveFolder_();return {connected:true,folderId:f.getId(),folderName:f.getName(),folderUrl:f.getUrl(),projectId:project_()};}
+function uploadDriveFile_(p,u){
+ if(!['owner','manager','accountant','sales','cashier','inventory','storekeeper'].includes(u.role))throw new Error('Your role cannot upload business documents.');
+ const name=String(p.fileName||'').replace(/[\\\\/:*?"<>|]/g,'_').trim().slice(0,180),mime=String(p.mimeType||'application/octet-stream'),data=String(p.data||'');
+ if(!name||!data)throw new Error('Choose a file to upload.');
+ if(data.length>11200000)throw new Error('File exceeds the 8 MB upload limit.');
+ const bytes=Utilities.base64Decode(data),blob=Utilities.newBlob(bytes,mime,name),root=driveFolder_();
+ const category=String(p.category||'Other').replace(/[^a-zA-Z0-9 _-]/g,'').slice(0,60)||'Other';
+ const folders=root.getFoldersByName(category),folder=folders.hasNext()?folders.next():root.createFolder(category);
+ const file=folder.createFile(blob);file.setDescription('Uploaded by '+u.email+' ('+u.uid+'); category: '+category);
+ return {fileId:file.getId(),fileName:file.getName(),url:file.getUrl(),category,folderId:folder.getId()};
+}
+function backupSnapshot_(collections){
+ const snapshot={format:'segun-success-firestore-backup',version:1,projectId:project_(),createdAt:new Date().toISOString(),collections:{}},counts={};
+ collections.forEach(col=>{
+  const docs=fsList_(col);snapshot.collections[col]=docs.map(x=>({id:x.id,data:x.data}));
+  counts[col]=docs.length;
+ });
+ snapshot.collectionCounts=counts;
+ return snapshot;
+}
+function createDriveBackupCore_(u,kind){
+ const folder=driveFolder_(),snapshot=backupSnapshot_(CFG.BACKUP_COLLECTIONS);
+ snapshot.backupKind=kind||'manual';
+ const stamp=Utilities.formatDate(new Date(),Session.getScriptTimeZone()||'Africa/Lagos','yyyyMMdd-HHmmss');
+ const name='SEGUN-SUCCESS-FIRESTORE-'+stamp+'.json';
+ const file=folder.createFile(Utilities.newBlob(JSON.stringify(snapshot),'application/json',name));
+ file.setDescription('Private Firestore backup for '+project_()+'. Includes '+Object.keys(snapshot.collections).length+' collections.');
+ const total=Object.keys(snapshot.collectionCounts).reduce((n,k)=>n+snapshot.collectionCounts[k],0);
+ const meta={fileId:file.getId(),fileName:name,driveUrl:file.getUrl(),projectId:project_(),createdAt:new Date(),createdBy:u.uid,createdByEmail:u.email||'',kind:kind||'manual',collectionCounts:snapshot.collectionCounts,totalDocuments:total,status:'completed'};
+ fsCreate_('backups/'+file.getId(),meta);
+ return {fileId:file.getId(),fileName:name,driveUrl:file.getUrl(),folderUrl:folder.getUrl(),totalDocuments:total,collectionCounts:snapshot.collectionCounts,createdAt:snapshot.createdAt};
+}
+function createDriveBackup_(u){requireOwner_(u);const result=createDriveBackupCore_(u,'manual');audit_(u,'drive_backup_created',result.fileId,{totalDocuments:result.totalDocuments});return result;}
+function createDailyDriveBackup(){const u={uid:'apps-script-daily-backup',email:'scheduled-backup',role:'owner'};const r=createDriveBackupCore_(u,'scheduled_daily');audit_(u,'drive_backup_created',r.fileId,{kind:'scheduled_daily',totalDocuments:r.totalDocuments});return r;}
+function installDailyBackupTrigger(){
+ const existing=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='createDailyDriveBackup');
+ if(!existing.length)ScriptApp.newTrigger('createDailyDriveBackup').timeBased().everyDays(1).atHour(2).create();
+ return 'Daily private Drive backup trigger installed for approximately 2:00 AM Africa/Lagos.';
+}
+function listDriveBackups_(u){
+ requireOwner_(u);const files=driveFolder_().getFiles(),items=[];
+ while(files.hasNext()){const f=files.next();if(f.getName().endsWith('.json')&&f.getName().startsWith('SEGUN-SUCCESS-FIRESTORE-'))items.push({fileId:f.getId(),fileName:f.getName(),url:f.getUrl(),createdAt:f.getDateCreated().toISOString(),sizeBytes:f.getSize()});}
+ items.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));return {items:items.slice(0,50),folderUrl:driveFolder_().getUrl()};
+}
+function readBackupFile_(fileId){
+ const f=DriveApp.getFileById(String(fileId||'')),root=driveFolder_(),parents=f.getParents(),inside=false;
+ while(parents.hasNext())if(parents.next().getId()===root.getId())inside=true;
+ if(!inside)throw new Error('The selected file is not inside the configured SEGUN SUCCESS Drive folder.');
+ if(f.getSize()>50*1024*1024)throw new Error('Backup is larger than the 50 MB safe restore limit.');
+ const data=JSON.parse(f.getBlob().getDataAsString('UTF-8'));
+ if(data.format!=='segun-success-firestore-backup'||data.version!==1||data.projectId!==project_()||!data.collections)throw new Error('Backup format or Firebase project does not match this application.');
+ return data;
+}
+function restoreSnapshotCreateOnly_(snapshot,allowedCollections){
+ const report={created:0,skippedExisting:0,errors:[],collections:{}};
+ Object.keys(snapshot.collections||{}).forEach(col=>{
+  if(allowedCollections&&allowedCollections.indexOf(col)<0){report.errors.push(col+': collection is not permitted for restore');return;}
+  const docs=snapshot.collections[col]||[];let made=0,skipped=0;
+  docs.forEach(item=>{
+   if(!item||!item.id||!item.data){report.errors.push(col+': invalid document entry');return;}
+   try{if(fsGet_(col+'/'+item.id)){skipped++;report.skippedExisting++;}else if(fsCreate_(col+'/'+item.id,item.data)){made++;report.created++;}else{skipped++;report.skippedExisting++;}}
+   catch(e){report.errors.push(col+'/'+item.id+': '+String(e.message||e));}
+  });
+  report.collections[col]={created:made,skippedExisting:skipped,backupDocuments:docs.length};
+ });
+ return report;
+}
+function restoreDriveBackup_(p,u){
+ requireOwner_(u);
+ if(String(p.confirmation||'')!=='RESTORE CREATE-ONLY')throw new Error('Type RESTORE CREATE-ONLY to confirm. Existing documents will never be overwritten or deleted.');
+ const snapshot=readBackupFile_(p.fileId),result=restoreSnapshotCreateOnly_(snapshot,CFG.BACKUP_COLLECTIONS);
+ const status=result.errors.length?'completed_with_errors':'completed';
+ fsCreate_('backups/restore_'+Utilities.getUuid().replace(/-/g,''),{fileId:p.fileId,projectId:project_(),createdAt:new Date(),restoredBy:u.uid,status,created:result.created,skippedExisting:result.skippedExisting,errors:result.errors.slice(0,100)});
+ audit_(u,'drive_backup_restored',p.fileId,{status,created:result.created,skippedExisting:result.skippedExisting,errorCount:result.errors.length});
+ return {status,created:result.created,skippedExisting:result.skippedExisting,errors:result.errors.slice(0,100),collections:result.collections};
+}
+function deleteDocument_(path){
+ const url=base_()+'/'+path.split('/').map(encodeURIComponent).join('/');
+ const r=UrlFetchApp.fetch(url,{method:'delete',headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});
+ if(r.getResponseCode()>=300&&r.getResponseCode()!==404)throw new Error('Firestore test cleanup failed: '+r.getContentText());
+}
+function backupRestoreTest_(u){
+ requireOwner_(u);
+ const id='roundtrip_'+Utilities.getUuid().replace(/-/g,''),path='backup_restore_tests/'+id;
+ const expected={testId:id,projectId:project_(),marker:'SEGUN_SUCCESS_BACKUP_RESTORE_OK',amount:12345.67,createdAt:new Date(),nested:{verified:true,stage:'before-backup'}};
+ if(!fsCreate_(path,expected))throw new Error('Could not create isolated backup/restore test record.');
+ let file=null;
+ try{
+  const snap={format:'segun-success-firestore-backup',version:1,projectId:project_(),createdAt:new Date().toISOString(),backupKind:'restore_test',collections:{backup_restore_tests:[{id,data:expected}]},collectionCounts:{backup_restore_tests:1}};
+  const root=driveFolder_(),name='SEGUN-SUCCESS-RESTORE-TEST-'+id+'.json';
+  file=root.createFile(Utilities.newBlob(JSON.stringify(snap),'application/json',name));
+  deleteDocument_(path);
+  if(fsGet_(path))throw new Error('Test setup failed: isolated record was not deleted before restore.');
+  const reread=readBackupFile_(file.getId());
+  const result=restoreSnapshotCreateOnly_(reread,['backup_restore_tests']);
+  const restored=fsGet_(path);
+  if(result.created!==1||!restored||restored.marker!==expected.marker||Number(restored.amount)!==expected.amount||!restored.nested||restored.nested.verified!==true)throw new Error('Restore verification failed. Check the test backup file and Firestore permissions.');
+  deleteDocument_(path);
+  const test={fileId:file.getId(),fileName:file.getName(),driveUrl:file.getUrl(),testedAt:new Date(),testedBy:u.uid,status:'passed',documentsCreated:result.created,documentsVerified:1,cleanup:'isolated test document removed'};
+  fsCreate_('backups/restore_test_'+id,test);
+  audit_(u,'drive_backup_restore_test_passed',file.getId(),{testId:id});
+  return test;
+ }catch(e){try{deleteDocument_(path);}catch(cleanupError){}throw e;}
+}
+
 function audit_(u,action,target,details){fsCreate_('audit_logs/audit_'+Utilities.getUuid().replace(/-/g,''),Object.assign({actorUid:u.uid,action,targetId:target,createdAt:new Date()},details||{}));}
 /** Install once from the Apps Script editor. Reconciles pending source documents every 5 minutes. */
 function installAccountingTrigger(){const existing=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='processPendingLedger');if(!existing.length)ScriptApp.newTrigger('processPendingLedger').timeBased().everyMinutes(5).create();return 'Accounting posting trigger installed.';}
