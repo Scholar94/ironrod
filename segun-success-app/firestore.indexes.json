@@ -153,6 +153,20 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "supplier_returns",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ledgerPeriod",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []
