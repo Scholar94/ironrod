@@ -34,6 +34,11 @@ test('bank transfer and POS settlement methods use the bank account',()=>{
 test('rejects unsupported payment methods rather than posting to the wrong account',()=>{
  assert.throws(()=>L.buildSale({total:100,subtotal:100,paidAmount:100,paymentMethod:'unknown'}),/Unsupported payment method/);
 });
+test('supplier returns reduce payables, inventory and input VAT',()=>{
+ const j=L.buildSupplierReturn({total:115,subtotal:100,taxAmount:15});
+ assert.equal(j.totalDebit,115);assert.equal(j.totalCredit,115);
+ assert.deepEqual(j.lines.map(x=>x.accountCode),['2000','1200','1300']);
+});
 test('refunds reverse revenue, VAT and COGS',()=>{
  const j=L.buildRefund({total:115,subtotal:100,taxAmount:15,costOfGoodsReversed:60,refundMethod:'cash'});
  assert.equal(j.totalDebit,j.totalCredit);
