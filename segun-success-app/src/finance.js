@@ -24,8 +24,10 @@ $('#change-config').addEventListener('click',async()=>{await signOut(auth);local
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{await signInWithEmailAndPassword(auth,f.get('email'),f.get('password'));$('#login-error').textContent='';}catch(err){$('#login-error').textContent=err.message;}});
 $('#logout').addEventListener('click',()=>signOut(auth));
 $('#post-source-form').addEventListener('submit',async e=>{
- e.preventDefault();const f=new FormData(e.currentTarget),out=$('#post-source-result');
- try{const r=await callable('postFinancialDocument',{collection:f.get('collection'),id:f.get('id').trim()});out.textContent=r.message;toast(r.message);await refreshJournals();}
+ e.preventDefault();const form=e.currentTarget,f=new FormData(form),out=$('#post-source-result'),overrides={};
+ for(const key of ['costOfGoodsSold','costOfGoodsReversed','paidAmount'])if(f.get(key)!=='')overrides[key]=Number(f.get(key));
+ for(const key of ['paymentMethod','refundMethod','inventoryAccountCode','bankLedgerAccountCode','refundBankLedgerAccountCode','expenseAccountCode','counterAccountCode'])if(f.get(key))overrides[key]=f.get(key).trim();
+ try{const r=await callable('postFinancialDocument',{collection:f.get('collection'),id:f.get('id').trim(),overrides});out.textContent=r.message;toast(r.message);await refreshJournals();}
  catch(err){out.textContent=err.message;}
 });
 $('#init-accounts').addEventListener('click',async()=>{try{const r=await callable('initialiseAccounting');$('#init-result').textContent='Chart initialised. '+r.accounts+' standard accounts are available.';toast('Chart of accounts initialised.');}catch(e){$('#init-result').textContent=e.message;}});
