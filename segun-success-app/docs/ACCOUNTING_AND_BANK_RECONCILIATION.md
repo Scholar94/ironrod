@@ -48,28 +48,28 @@ All automatic posting triggers require the source record to be saved with `statu
 ### Sales (`sales/{id}`)
 - `status`: `Posted`
 - `date`, `subtotal`, `taxAmount`, `total`
-- `paidAmount`, `costOfGoodsSold` (or `cogs`; supply an explicit zero for non-inventory sales), and `paymentMethod` whenever `paidAmount` is above zero (`cash`, `bank`, `bank_transfer`, `bank transfer`, `bank-transfer`, `transfer`, `pos`, `card`, `online`, `cheque` or `mobile_money`)
+- `paidAmount`, `costOfGoodsSold` (or `cogs`; supply an explicit zero for non-inventory sales), and `paymentMethod` whenever `paidAmount` is above zero. For bank settlement, set `bankLedgerAccountCode` to the unique bank asset sub-account code (`cash`, `bank`, `bank_transfer`, `bank transfer`, `bank-transfer`, `transfer`, `pos`, `card`, `online`, `cheque` or `mobile_money`)
 - optional `inventoryAccountCode` (defaults to `1200`; use `1210` for finished goods when appropriate)
 - optional `invoiceNumber`, `createdBy` and `description`
 
 ### Purchases (`purchases/{id}`)
 - `status`, `date`, `subtotal`, `taxAmount`, `total`
-- `paidAmount`, `paymentMethod` whenever `paidAmount` is above zero, and optional `inventoryAccountCode` (defaults to `1200`)
+- `paidAmount`, `paymentMethod` whenever `paidAmount` is above zero, optional `bankLedgerAccountCode` for the selected bank sub-account, and optional `inventoryAccountCode` (defaults to `1200`)
 
 ### Expenses (`expenses/{id}`)
 - `status`, `date`, `subtotal`, `taxAmount`, `total`
-- `paidAmount` (defaults to zero, so an expense is treated as unpaid unless the amount paid is explicitly supplied), `paymentMethod` whenever the paid amount is above zero, and optional `expenseAccountCode` (must point to an active account of type `expense`; defaults to `6000`)
+- `paidAmount` (defaults to zero, so an expense is treated as unpaid unless the amount paid is explicitly supplied), `paymentMethod` whenever the paid amount is above zero, optional `bankLedgerAccountCode`, and optional `expenseAccountCode` (must point to an active account of type `expense`; defaults to `6000`)
 
 ### Additional receipts and payments (`payments/{id}`)
 - `status`, `date`, `amount`, `direction` and `paymentMethod`
-- `paymentMethod` is required for every payment. Supported settlement values include cash, bank, bank transfer, POS/card, online, cheque and mobile money.
+- `paymentMethod` is required for every payment. Supported settlement values include cash, bank, bank transfer, POS/card, online, cheque and mobile money. Set `bankLedgerAccountCode` for the actual bank sub-account; optional `counterAccountCode` identifies the account being settled.
 - `direction` values: `received`, `receipt`, `customer_receipt`, `in`, `paid`, `payment`, `supplier_payment` or `out`
 - optional `counterAccountCode` to settle a specific receivable, payable or other approved ledger account.
 
 **Avoid duplicate receipts:** `paidAmount` on a sale, purchase or expense already posts the initial payment portion. Create a separate `payments` record only for a later receipt/settlement that is not already included in that `paidAmount`.
 
 ### Refunds (`refunds/{id}`)
-- `status`, `date`, `subtotal`, `taxAmount`, `total`, `refundMethod` and `costOfGoodsReversed` (or `cogsReversal`; supply explicit zero for a non-inventory refund)
+- `status`, `date`, `subtotal`, `taxAmount`, `total`, `refundMethod`, optional `refundBankLedgerAccountCode`, and `costOfGoodsReversed` (or `cogsReversal`; supply explicit zero for a non-inventory refund)
 - optional `inventoryAccountCode`
 
 ### Stock adjustments (`stock_movements/{id}`)
