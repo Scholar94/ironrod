@@ -21,7 +21,7 @@ async function actor(request,roles=ROLE_ALLOW){
  return {uid:request.auth.uid,role:snap.get('role'),email:request.auth.token.email||''};
 }
 function dateOf(d){
- const raw=d.postedAt||d.date||d.createdAt||Timestamp.now();
+ const raw=d.date||d.transactionDate||d.createdAt||d.postedAt||Timestamp.now();
  const dt=raw&&typeof raw.toDate==='function'?raw.toDate():new Date(raw);
  if(!Number.isFinite(dt.getTime())) throw new Error('Transaction date is invalid.');
  return dt;
@@ -48,31 +48,31 @@ async function postSource(collection,id,data){
  try{
   posting=builder(data);
   const accounts=await getAccounts();
+  posting=L.normaliseLines(posting.lines);
   for(const line of posting.lines){
    const a=accounts.get(line.accountCode);
-   if(!a||a.active===false) throw new Error('Account '+line.accountCode+' is missing or inactive. Configure the chart of accounts before posting.');
+   if(!a||a.active===false||!['asset','liability','equity','income','contra_income','expense'].includes(a.type)||!['debit','credit'].includes(a.normalBalance)) throw new Error('Account '+line.accountCode+' is missing, inactive or has an invalid account type.');
   }
+  if(collection==='expenses'){const expense=accounts.get(String(data.expenseAccountCode||L.ACCOUNT.OPERATING_EXPENSE));if(!expense||expense.type!=='expense')throw new Error('Expense account must be an active expense account.');}
+  if(collection==='payments'){const counter=accounts.get(String(data.counterAccountCode||(String(data.direction||data.type||'received').toLowerCase()==='paid'?L.ACCOUNT.PAYABLES:L.ACCOUNT.RECEIVABLES)));if(!counter||counter.active===false)throw new Error('Payment counter account is missing or inactive.');}
   await assertOpenPeriod(dt);
  }catch(e){
   await ref.set({ledgerStatus:'error',ledgerPeriod:period,ledgerError:String(e.message||e),ledgerCheckedAt:FieldValue.serverTimestamp()},{merge:true});
   return;
  }
- await db.runTransaction(async tx=>{
-  const [src,journal,periodDoc]=await Promise.all([tx.get(ref),tx.get(journalRef),tx.get(db.doc('accounting_periods/'+period))]);
-  if(!src.exists||src.get('status')!=='Posted') return;
-  if(periodDoc.exists&&periodDoc.get('status')!=='open') throw new Error('Accounting period '+period+' is not open.');
-  if(journal.exists){tx.update(ref,{ledgerStatus:'posted',ledgerJournalId:journalRef.id,ledgerPeriod:period,ledgerError:FieldValue.delete(),retryLedger:FieldValue.delete()});return;}
-  const current=src.data();
-  if(current.ledgerStatus==='posted') return;
-  tx.create(journalRef,{
-   sourceCollection:collection,sourceId:id,sourceType:collection,sourceReference:String(data.invoiceNumber||data.reference||id),
-   date:asTimestamp(dt),period,postedAt:FieldValue.serverTimestamp(),postedBy:'system-trigger',
-   createdBy:data.createdBy||data.userId||'system',memo:String(data.description||data.notes||collection+' '+id),
-   lines:posting.lines,totalDebit:posting.totalDebit,totalCredit:posting.totalCredit,
-   status:'Posted',reversal:false,currency:'NGN',version:1
+ try{
+  await db.runTransaction(async tx=>{
+   const [src,journal,periodDoc]=await Promise.all([tx.get(ref),tx.get(journalRef),tx.get(db.doc('accounting_periods/'+period))]);
+   if(!src.exists||src.get('status')!=='Posted') return;
+   if(periodDoc.exists&&periodDoc.get('status')!=='open') throw new Error('Accounting period '+period+' is not open.');
+   if(journal.exists){tx.update(ref,{ledgerStatus:'posted',ledgerJournalId:journalRef.id,ledgerPeriod:period,ledgerError:FieldValue.delete(),retryLedger:FieldValue.delete()});return;}
+   const current=src.data();if(current.ledgerStatus==='posted') return;
+   tx.create(journalRef,{sourceCollection:collection,sourceId:id,sourceType:collection,sourceReference:String(data.invoiceNumber||data.reference||id),date:asTimestamp(dt),period,postedAt:FieldValue.serverTimestamp(),postedBy:'system-trigger',createdBy:data.createdBy||data.userId||'system',memo:String(data.description||data.notes||collection+' '+id),lines:posting.lines,totalDebit:posting.totalDebit,totalCredit:posting.totalCredit,status:'Posted',reversal:false,currency:'NGN',version:1});
+   tx.update(ref,{ledgerStatus:'posted',ledgerJournalId:journalRef.id,ledgerError:FieldValue.delete(),ledgerPeriod:period,retryLedger:FieldValue.delete(),ledgerPostedAt:FieldValue.serverTimestamp()});
   });
-  tx.update(ref,{ledgerStatus:'posted',ledgerJournalId:journalRef.id,ledgerError:FieldValue.delete(),ledgerPeriod:period,retryLedger:FieldValue.delete(),ledgerPostedAt:FieldValue.serverTimestamp()});
- });
+ }catch(e){
+  await ref.set({ledgerStatus:'error',ledgerPeriod:period,ledgerError:String(e.message||e),ledgerCheckedAt:FieldValue.serverTimestamp()},{merge:true});
+ }
 }
 function sourceTrigger(collection){
  return onDocumentWritten({document:collection+'/{id}',region:REGION},async event=>{
