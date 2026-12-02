@@ -57,7 +57,7 @@ async function postSource(collection,id,data){
   if(collection==='payments'){const counter=accounts.get(String(data.counterAccountCode||(String(data.direction||data.type||'received').toLowerCase()==='paid'?L.ACCOUNT.PAYABLES:L.ACCOUNT.RECEIVABLES)));if(!counter||counter.active===false)throw new Error('Payment counter account is missing or inactive.');}
   await assertOpenPeriod(dt);
  }catch(e){
-  await ref.set({ledgerStatus:'error',ledgerPeriod:period,ledgerError:String(e.message||e),ledgerCheckedAt:FieldValue.serverTimestamp()},{merge:true});
+  await ref.set({ledgerStatus:'error',ledgerPeriod:period,ledgerError:String(e.message||e),retryLedger:FieldValue.delete(),ledgerCheckedAt:FieldValue.serverTimestamp()},{merge:true});
   return;
  }
  try{
