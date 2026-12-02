@@ -49,7 +49,7 @@ function buildSale(doc) {
   lines.push(line(ACCOUNT.SALES,0,net,'Sales revenue'));
   if(tax) lines.push(line(ACCOUNT.OUTPUT_VAT,0,tax,'Output VAT'));
   const cogs=money(doc.costOfGoodsSold??doc.cogs??0,'Cost of goods sold');
-  if(cogs) { lines.push(line(ACCOUNT.COGS,cogs,0,'Cost of goods sold')); lines.push(line(ACCOUNT.FINISHED_GOODS,0,cogs,'Inventory issued')); }
+  if(cogs) { lines.push(line(ACCOUNT.COGS,cogs,0,'Cost of goods sold')); lines.push(line(String(doc.inventoryAccountCode||ACCOUNT.RAW_MATERIALS),0,cogs,'Inventory issued')); }
   return normaliseLines(lines);
 }
 function buildPurchase(doc) {
@@ -59,7 +59,7 @@ function buildPurchase(doc) {
   if(Math.abs(net+tax-total)>0.01) throw new Error('Purchase subtotal plus tax must equal total.');
   const paid=money(doc.paidAmount??0,'Purchase paid amount');
   if(paid>total) throw new Error('Purchase paid amount cannot exceed total.');
-  const lines=[line(ACCOUNT.RAW_MATERIALS,net,0,'Materials purchased')];
+  const lines=[line(String(doc.inventoryAccountCode||ACCOUNT.RAW_MATERIALS),net,0,'Materials purchased')];
   if(tax) lines.push(line(ACCOUNT.INPUT_VAT,tax,0,'Input VAT'));
   if(paid) lines.push(line(accountForSettlement(doc.paymentMethod),0,paid,'Supplier payment'));
   if(total-paid) lines.push(line(ACCOUNT.PAYABLES,0,total-paid,'Supplier balance'));
@@ -108,10 +108,10 @@ function buildStockMovement(doc) {
   const kind=String(doc.movementType||doc.type||'').toLowerCase();
   if(!value) throw new Error('Stock movement requires a positive valuation.');
   if(['in','adjustment_in','purchase_return_in','found'].includes(kind)) return normaliseLines([
-    line(ACCOUNT.RAW_MATERIALS,value,0,'Stock received/adjusted in'),line(ACCOUNT.STOCK_GAIN,0,value,'Stock gain/adjustment')
+    line(String(doc.inventoryAccountCode||ACCOUNT.RAW_MATERIALS),value,0,'Stock received/adjusted in'),line(ACCOUNT.STOCK_GAIN,0,value,'Stock gain/adjustment')
   ]);
   if(['out','adjustment_out','write_off','damage','loss'].includes(kind)) return normaliseLines([
-    line(ACCOUNT.STOCK_LOSS,value,0,'Stock loss/adjustment out'),line(ACCOUNT.RAW_MATERIALS,0,value,'Stock issued/lost')
+    line(ACCOUNT.STOCK_LOSS,value,0,'Stock loss/adjustment out'),line(String(doc.inventoryAccountCode||ACCOUNT.RAW_MATERIALS),0,value,'Stock issued/lost')
   ]);
   throw new Error('Stock movement requires a supported movementType and valuation.');
 }
