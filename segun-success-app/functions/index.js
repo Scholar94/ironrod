@@ -279,12 +279,20 @@ exports.confirmBankMatch=onCall({region:REGION},async request=>{
  if(!journalLine||journalLine.accountCode!==bank.get('ledgerAccountCode'))fail('failed-precondition','Selected journal line does not belong to this bank ledger account.');
  const amount=Number((Number(journalLine.debit||0)-Number(journalLine.credit||0)).toFixed(2));
  if(Math.abs(amount-Number(statement.get('amount')))>0.009)fail('failed-precondition','Statement amount and ledger line amount do not match.');
+ if(Math.abs(journal.get('date').toDate()-statement.get('date').toDate())>10*86400000)fail('failed-precondition','Manual match dates are more than 10 days apart.');
  const id=journalId+'_'+lineIndex,indexRef=db.doc('bank_match_index/'+id);
+ const reconciliationId=statement.get('reconciliationId')||null;
+ const reportRef=reconciliationId?db.doc('bank_reconciliations/'+reconciliationId):null;
  await db.runTransaction(async tx=>{
-  const [s,j,idx]=await Promise.all([tx.get(lineRef),tx.get(journalRef),tx.get(indexRef)]);
-  if(idx.exists||s.get('reconciliationId'))fail('already-exists','This statement or ledger line is already assigned to a reconciliation.');
-  tx.create(indexRef,{journalId,lineIndex,statementLineId,bankAccountId:statement.get('bankAccountId'),matchedBy:'manual',reason:String(reason).trim(),matchedByUid:who.uid,createdAt:FieldValue.serverTimestamp()});
+  const [s,j,idx,report]=await Promise.all([tx.get(lineRef),tx.get(journalRef),tx.get(indexRef),reportRef?tx.get(reportRef):Promise.resolve(null)]);
+  if(idx.exists||s.get('status')==='matched')fail('already-exists','This statement or ledger line is already matched.');
+  tx.create(indexRef,{journalId,lineIndex,statementLineId,bankAccountId:statement.get('bankAccountId'),reconciliationId,matchedBy:'manual',reason:String(reason).trim(),matchedByUid:who.uid,createdAt:FieldValue.serverTimestamp()});
   tx.update(lineRef,{status:'matched',matchedJournalId:journalId,matchedLineIndex:lineIndex,manuallyMatched:true,manualMatchReason:String(reason).trim(),matchedBy:who.uid,matchedAt:FieldValue.serverTimestamp()});
+  if(report&&report.exists){
+   const unmatched=(report.get('unmatchedStatement')||[]).filter(x=>x.statementLineId!==statementLineId);
+   const manual=[...(report.get('manualMatches')||[]),{statementLineId,journalId,lineIndex,amount:statement.get('amount'),reason:String(reason).trim()}];
+   tx.update(reportRef,{unmatchedStatement:unmatched,manualMatches:manual,matchedCount:Number(report.get('matchedCount')||0)+1,updatedAt:FieldValue.serverTimestamp()});
+  }
  });
  await db.collection('audit_logs').add({actorUid:who.uid,action:'bank_match_confirmed',targetId:statementLineId,journalId,lineIndex,reason:String(reason).trim(),createdAt:FieldValue.serverTimestamp()});
  return {success:true,statementLineId,journalId,lineIndex};
