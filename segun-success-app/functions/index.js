@@ -207,42 +207,58 @@ exports.importBankStatementLines=onCall({region:REGION},async request=>{
 
 exports.reconcileBankAccount=onCall({region:REGION},async request=>{
  const who=await actor(request);
- const {bankAccountId,startDate,endDate,statementClosingBalance,statementOpeningBalance}=request.data||{};
+ const {bankAccountId,startDate,endDate,statementOpeningBalance,statementClosingBalance}=request.data||{};
  if(!bankAccountId||!startDate||!endDate)fail('invalid-argument','Bank account and statement date range are required.');
  const start=new Date(startDate),end=new Date(endDate+'T23:59:59.999Z');
  if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||start>end)fail('invalid-argument','Invalid statement date range.');
  const account=await db.doc('bank_accounts/'+bankAccountId).get();
  if(!account.exists||account.get('active')===false)fail('failed-precondition','Bank account is unavailable.');
  const code=account.get('ledgerAccountCode');
+ const linked=await db.doc('chart_of_accounts/'+code).get();
+ if(!linked.exists||linked.get('type')!=='asset'||linked.get('active')===false)fail('failed-precondition','Bank account must link to an active asset account.');
  const [lineSnap,journalSnap]=await Promise.all([
   db.collection('bank_statement_lines').where('bankAccountId','==',bankAccountId).where('date','>=',asTimestamp(start)).where('date','<=',asTimestamp(end)).get(),
   db.collection('journal_entries').where('status','==','Posted').where('date','>=',asTimestamp(new Date(start.getTime()-3*86400000))).where('date','<=',asTimestamp(new Date(end.getTime()+3*86400000))).limit(5000).get()
  ]);
  if(journalSnap.size===5000)fail('resource-exhausted','Too many ledger entries; reconcile a shorter period.');
  const books=[];
- journalSnap.forEach(d=>(d.get('lines')||[]).forEach((l,i)=>{
-  if(l.accountCode===code)books.push({journalId:d.id,lineIndex:i,date:d.get('date').toDate(),amount:Number((Number(l.debit||0)-Number(l.credit||0)).toFixed(2)),reference:String(d.get('sourceReference')||d.get('sourceId')||''),memo:d.get('memo')||''});
+ journalSnap.forEach(d=>(d.get('lines')||[]).forEach((line,i)=>{
+  if(line.accountCode===code)books.push({journalId:d.id,lineIndex:i,date:d.get('date').toDate(),amount:Number((Number(line.debit||0)-Number(line.credit||0)).toFixed(2)),reference:String(d.get('sourceReference')||d.get('sourceId')||''),memo:d.get('memo')||''});
  }));
  const used=new Set(),matched=[],unmatchedStatement=[],unmatchedBooks=[];
+ const indexRefs=books.map(x=>db.doc('bank_match_index/'+x.journalId+'_'+x.lineIndex));
+ for(let i=0;i<indexRefs.length;i+=300){
+  const existing=await db.getAll(...indexRefs.slice(i,i+300));
+  existing.forEach(d=>{if(d.exists)used.add(d.get('journalId')+':'+d.get('lineIndex'));});
+ }
  const rows=lineSnap.docs.filter(d=>!d.get('reconciliationId')&&d.get('status')!=='matched'&&d.get('status')!=='reconciled');
  for(const doc of rows){
   const row=doc.data(),dt=row.date.toDate();
-  const candidates=books.filter(b=>!used.has(b.journalId+':'+b.lineIndex)&&Math.abs(b.amount-row.amount)<0.01&&Math.abs(b.date-dt)<=3*86400000);
-  const ref=String(row.reference||'').toLowerCase();
-  const exact=ref?candidates.filter(b=>b.reference.toLowerCase()===ref):[];
+  const candidates=books.filter(x=>!used.has(x.journalId+':'+x.lineIndex)&&Math.abs(x.amount-row.amount)<0.01&&Math.abs(x.date-dt)<=3*86400000);
+  const reference=String(row.reference||'').trim().toLowerCase();
+  const exact=reference?candidates.filter(x=>x.reference.trim().toLowerCase()===reference):[];
   const chosen=exact.length===1?exact[0]:(exact.length===0&&candidates.length===1?candidates[0]:null);
-  if(chosen){used.add(chosen.journalId+':'+chosen.lineIndex);matched.push({statementLineId:doc.id,journalId:chosen.journalId,lineIndex:chosen.lineIndex,amount:row.amount,statementDate:dt.toISOString(),ledgerDate:chosen.date.toISOString()});}
-  else unmatchedStatement.push({statementLineId:doc.id,amount:row.amount,date:dt.toISOString(),reason:candidates.length?'ambiguous_candidates':'no_unique_match'});
+  if(chosen){
+   used.add(chosen.journalId+':'+chosen.lineIndex);
+   matched.push({statementLineId:doc.id,journalId:chosen.journalId,lineIndex:chosen.lineIndex,amount:row.amount,statementDate:dt.toISOString(),ledgerDate:chosen.date.toISOString()});
+  }else unmatchedStatement.push({statementLineId:doc.id,amount:row.amount,date:dt.toISOString(),reason:candidates.length?'ambiguous_candidates':'no_unique_match'});
  }
- books.forEach(b=>{if(!used.has(b.journalId+':'+b.lineIndex))unmatchedBooks.push({journalId:b.journalId,amount:b.amount,date:b.date.toISOString(),memo:b.memo});});
- const statementNet=Number(rows.reduce((s,d)=>s+d.get('amount'),0).toFixed(2));
- const ledgerNet=Number(books.reduce((s,b)=>s+b.amount,0).toFixed(2));
- const reportRef=db.collection('bank_reconciliations').doc();
- const batch=db.batch();
-  matched.forEach(m=>{batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'matched',matchedJournalId:m.journalId,reconciliationId:reportRef.id,matchedAt:FieldValue.serverTimestamp()});batch.create(db.doc('bank_match_index/'+m.journalId+'_'+m.lineIndex),{journalId:m.journalId,lineIndex:m.lineIndex,statementLineId:m.statementLineId,bankAccountId,reconciliationId:reportRef.id,matchedBy:'automatic',createdAt:FieldValue.serverTimestamp()});});
-  unmatchedStatement.forEach(m=>batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'unmatched',reconciliationId:reportRef.id}));
+ books.forEach(x=>{if(!used.has(x.journalId+':'+x.lineIndex))unmatchedBooks.push({journalId:x.journalId,lineIndex:x.lineIndex,amount:x.amount,date:x.date.toISOString(),memo:x.memo});});
+ const statementNet=Number(rows.reduce((sum,d)=>sum+d.get('amount'),0).toFixed(2));
+ const ledgerNet=Number(books.reduce((sum,x)=>sum+x.amount,0).toFixed(2));
+ const opening=statementOpeningBalance===undefined||statementOpeningBalance===null?null:Number(statementOpeningBalance);
+ const closing=statementClosingBalance===undefined||statementClosingBalance===null?null:Number(statementClosingBalance);
+ if((opening!==null&&!Number.isFinite(opening))||(closing!==null&&!Number.isFinite(closing)))fail('invalid-argument','Statement opening and closing balances must be valid numbers.');
+ const statementBalanceVariance=opening===null||closing===null?null:Number((closing-opening-statementNet).toFixed(2));
+ const reportRef=db.collection('bank_reconciliations').doc(),batch=db.batch();
+ matched.forEach(m=>{
+  batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'matched',matchedJournalId:m.journalId,reconciliationId:reportRef.id,matchedAt:FieldValue.serverTimestamp()});
+  batch.create(db.doc('bank_match_index/'+m.journalId+'_'+m.lineIndex),{journalId:m.journalId,lineIndex:m.lineIndex,statementLineId:m.statementLineId,bankAccountId,reconciliationId:reportRef.id,matchedBy:'automatic',createdAt:FieldValue.serverTimestamp()});
+ });
+ unmatchedStatement.forEach(m=>batch.update(db.doc('bank_statement_lines/'+m.statementLineId),{status:'unmatched',reconciliationId:reportRef.id}));
+ batch.create(reportRef,{bankAccountId,bankName:account.get('bankName')||'',startDate:asTimestamp(start),endDate:asTimestamp(end),statementOpeningBalance:opening,statementClosingBalance:closing,statementNet,ledgerNet,bookToStatementNetDifference:Number((ledgerNet-statementNet).toFixed(2)),statementBalanceVariance,matchedCount:matched.length,unmatchedStatement,unmatchedBooks,matched,status:'review_required',createdBy:who.uid,createdAt:FieldValue.serverTimestamp(),reviewNote:'Review all unmatched and ambiguous items. No automatic adjustment journal was created.'});
  await batch.commit();
- return {success:true,reconciliationId:reportRef.id,matchedCount:matched.length,unmatchedStatementCount:unmatchedStatement.length,unmatchedBookCount:unmatchedBooks.length,statementNet,ledgerNet,status:'review_required'};
+ return {success:true,reconciliationId:reportRef.id,matchedCount:matched.length,unmatchedStatementCount:unmatchedStatement.length,unmatchedBookCount:unmatchedBooks.length,statementNet,ledgerNet,statementBalanceVariance,status:'review_required'};
 });
 
 exports.closeAccountingPeriod=onCall({region:REGION},async request=>{
