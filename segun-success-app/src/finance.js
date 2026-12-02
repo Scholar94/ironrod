@@ -44,7 +44,7 @@ $('#reconcile-form').addEventListener('submit',async e=>{
  out.textContent='Matching statement to posted ledger entries…';
  try{
   const r=await callable('reconcileBankAccount',{bankAccountId:f.get('bankAccountId'),startDate:f.get('startDate'),endDate:f.get('endDate'),statementOpeningBalance:f.get('statementOpeningBalance')===''?null:Number(f.get('statementOpeningBalance')),statementClosingBalance:f.get('statementClosingBalance')===''?null:Number(f.get('statementClosingBalance'))});
-  const variance=r.statementBalanceVariance===null?'not supplied':'₦'+Number(r.statementBalanceVariance).toLocaleString('en-NG',{minimumFractionDigits:2});
+  const variance=r.statementBalanceVariance===null?'not supplied':'₦'+Number(r.statementBalanceVariance).toLocaleString('en-NG',{minimumFractionDigits:2});const openingDiff=Number(r.openingBalanceDifference).toLocaleString('en-NG',{minimumFractionDigits:2});const closingDiff=Number(r.closingBalanceDifference).toLocaleString('en-NG',{minimumFractionDigits:2});
   out.innerHTML='<div class="result-card"><h3>Reconciliation '+escapeHtml(r.reconciliationId)+'</h3><p>Matched: '+r.matchedCount+' | Unmatched statement: '+r.unmatchedStatementCount+' | Unmatched book entries: '+r.unmatchedBookCount+'</p><p>Unmatched statement movement: ₦'+Number(r.statementNet).toLocaleString('en-NG',{minimumFractionDigits:2})+' | Outstanding book movement: ₦'+Number(r.ledgerNet).toLocaleString('en-NG',{minimumFractionDigits:2})+'</p><p>Statement opening/closing variance: '+variance+'</p><p>Status: <span class="pill">Review required — no automatic adjustment posted</span></p></div>';
   await refreshReconciliations();
  }catch(err){out.textContent=err.message;}
