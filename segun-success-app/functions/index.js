@@ -306,6 +306,7 @@ exports.finaliseBankReconciliation=onCall({region:REGION},async request=>{
  const ref=db.doc('bank_reconciliations/'+reconciliationId),snap=await ref.get();
  if(!snap.exists)fail('not-found','Reconciliation report was not found.');
  if(snap.get('status')!=='review_required')fail('failed-precondition','This reconciliation has already been reviewed or signed off.');
+ if(snap.get('statementOpeningBalance')===null||snap.get('statementOpeningBalance')===undefined||snap.get('statementClosingBalance')===null||snap.get('statementClosingBalance')===undefined)fail('failed-precondition','Statement opening and closing balances are required before reconciliation sign-off.');
  const unmatchedStatement=snap.get('unmatchedStatement')||[],unmatchedBooks=snap.get('unmatchedBooks')||[];
  const variance=snap.get('statementBalanceVariance'),netDifference=Number(snap.get('bookToStatementNetDifference')||0);
  const openingDiff=Number(snap.get('openingBalanceDifference')||0),closingDiff=Number(snap.get('closingBalanceDifference')||0);
