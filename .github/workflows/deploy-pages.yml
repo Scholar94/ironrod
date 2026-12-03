@@ -44,6 +44,8 @@ jobs:
         run: node --input-type=module --check < segun-success-app/src/finance.js
       - name: Check Apps Script accounting gateway syntax
         run: node --input-type=commonjs --check < segun-success-app/accounting-apps-script/Code.gs
+      - name: Test Apps Script accounting journal builders
+        run: node --test segun-success-app/tests/apps-script-ledger.test.mjs
       - name: Run static smoke tests
         run: node segun-success-app/tests/smoke.mjs
       - name: Stage static Pages site without backend dependencies
