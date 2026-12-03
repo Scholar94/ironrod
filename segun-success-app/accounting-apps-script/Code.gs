@@ -65,21 +65,26 @@ function encodeValue_(v){
 function decodeDoc_(d){return decodeFields_(d.fields||{});}
 function decodeFields_(f){const o={};Object.keys(f).forEach(k=>o[k]=decodeValue_(f[k]));return o;}
 function decodeValue_(v){if('stringValue'in v)return v.stringValue;if('integerValue'in v)return Number(v.integerValue);if('doubleValue'in v)return v.doubleValue;if('booleanValue'in v)return v.booleanValue;if('nullValue'in v)return null;if('timestampValue'in v)return new Date(v.timestampValue);if('arrayValue'in v)return (v.arrayValue.values||[]).map(decodeValue_);if('mapValue'in v)return decodeFields_(v.mapValue.fields||{});return null;}
+function withScriptLock_(work){
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(30000))throw new Error('Another financial operation is being processed. Please wait briefly and try again.');
+ try{return work();}finally{lock.releaseLock();}
+}
 function dispatch_(a,p,u){
  switch(a){
  case 'initialiseAccounting':return initAccounts_(u);
  case 'createChartAccount':return createAccount_(p,u);
- case 'postFinancialDocument':return postSource_(p,u);
- case 'retryLedgerPosting':return retry_(p,u);
- case 'createOpeningBalanceJournal':return opening_(p,u);
- case 'reverseJournalEntry':return reverse_(p,u);
+ case 'postFinancialDocument':return withScriptLock_(()=>postSource_(p,u));
+ case 'retryLedgerPosting':return withScriptLock_(()=>retry_(p,u));
+ case 'createOpeningBalanceJournal':return withScriptLock_(()=>opening_(p,u));
+ case 'reverseJournalEntry':return withScriptLock_(()=>reverse_(p,u));
  case 'getFinancialStatements':return statements_(p);
- case 'importBankStatementLines':return importBank_(p,u);
- case 'reconcileBankAccount':return reconcile_(p,u);
- case 'confirmBankMatch':return manualMatch_(p,u);
- case 'finaliseBankReconciliation':return finalise_(p,u);
- case 'closeAccountingPeriod':return closePeriod_(p,u);
- case 'reopenAccountingPeriod':return reopenPeriod_(p,u);
+ case 'importBankStatementLines':return withScriptLock_(()=>importBank_(p,u));
+ case 'reconcileBankAccount':return withScriptLock_(()=>reconcile_(p,u));
+ case 'confirmBankMatch':return withScriptLock_(()=>manualMatch_(p,u));
+ case 'finaliseBankReconciliation':return withScriptLock_(()=>finalise_(p,u));
+ case 'closeAccountingPeriod':return withScriptLock_(()=>closePeriod_(p,u));
+ case 'reopenAccountingPeriod':return withScriptLock_(()=>reopenPeriod_(p,u));
  case 'installScheduledTasks':return installScheduledTasks_(u);
  case 'driveStatus':return driveStatus_(u);
  case 'upload':return uploadDriveFile_(p,u);
