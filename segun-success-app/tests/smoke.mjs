@@ -33,3 +33,7 @@ assert.match(appsScript, /function sha256Hex_\(value\)/);
 assert.match(appsScript, /Backup integrity check failed/);
 assert.match(appsScript, /function createDriveBackup_\(u\)[\s\S]*?withScriptLock_/);
 console.log('Drive upload and backup integrity regression checks passed.');
+
+assert.match(appsScript, /function processPendingLedger\(\)\{return withScriptLock_/);
+assert.match(appsScript, /integrityDigest:snapshot\.integrity\.digest/);
+console.log('Scheduled posting serialization and backup evidence checks passed.');
