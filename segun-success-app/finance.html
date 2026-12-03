@@ -13,8 +13,7 @@
 <main class="wrap">
  <section class="panel" id="config-panel">
   <h1>Connect your business accounting services</h1>
-  <p class="muted">Firebase is loaded automatically from the shared business configuration. You only need to save the deployed Google Apps Script Web App URL here. Apps Script runs the trusted accounting operations; no Firebase Cloud Functions or Blaze billing upgrade is required. Never paste a service-account private key here.</p>
-  <p class="muted"><strong>Firebase project:</strong> ironrod-48f21 — shared configuration loaded from <code>src/firebase-config.js</code>.</p>
+  <p class="muted"></p>
   <form id="config-form" class="grid">
    <label class="wide">Google Apps Script Web App URL<input name="appsScriptUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" required></label>
    <button class="primary">Save accounting connection</button>
@@ -22,7 +21,7 @@
   <button id="forget-config" class="quiet" type="button">Clear saved Apps Script URL</button>
  </section>
  <section class="panel hidden" id="login-panel">
-  <div class="row"><div><h1>Finance sign-in</h1><p class="muted">Sign in with an existing authorised business staff account.</p></div><button id="change-config" class="quiet">Change accounting connection</button></div>
+  <div class="row"><div><h1>Finance sign-in</h1></div><button id="change-config" class="quiet">Change accounting connection</button></div>
   <form id="login-form" class="grid">
    <label>Email<input type="email" name="email" autocomplete="username" required></label>
    <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
@@ -32,14 +31,12 @@
  </section>
  <section class="hidden" id="app-panel">
   <div class="welcome row"><div><h1>Accounting Control Centre</h1><p id="signed-user" class="muted"></p></div><button id="logout" class="quiet">Sign out</button></div>
-  <div class="notice"><strong>Important:</strong> This console sends accounting actions to your owner-deployed Google Apps Script gateway. Do not enter opening balances until they have been reconciled to supporting records. The scheduled posting trigger must be installed in Apps Script.</div>
   <section class="panel">
-   <div class="row"><div><h2>1. Initialise chart of accounts</h2><p class="muted">Creates the standard NGN chart only where accounts do not already exist. Existing account customisations are preserved.</p></div><button id="init-accounts" class="primary">Initialise accounts</button></div>
+   <div class="row"><div><h2>1. Initialise chart of accounts</h2></div><button id="init-accounts" class="primary">Initialise accounts</button></div>
    <p id="init-result" class="muted"></p>
   </section>
   <section class="panel">
    <h2>2. Post an approved transaction to the ledger</h2>
-   <p class="muted">Use this for existing approved/completed source records. It validates the transaction amounts and account mappings before changing its status to Posted. Do not post a transaction that has already been included in another receipt or payment.</p>
    <form id="post-source-form" class="grid">
     <label>Source collection<select name="collection"><option>sales</option><option>purchases</option><option>expenses</option><option>payments</option><option>refunds</option><option>supplier_returns</option><option>stock_movements</option><option>production_records</option></select></label>
     <label>Transaction document ID<input name="id" required></label>
@@ -59,7 +56,6 @@
   </section>
   <section class="panel">
    <h2>3. Chart of accounts</h2>
-   <p class="muted">Create separate ledger accounts for each bank account and any additional business income or expense categories. Use a unique code for each bank account so reconciliation never mixes two banks.</p>
    <form id="chart-form" class="grid">
     <label>Account code<input name="code" minlength="4" maxlength="16" pattern="[0-9A-Z_-]{4,16}" placeholder="1011" required></label>
     <label>Account name<input name="name" maxlength="100" placeholder="Access Bank Current Account" required></label>
@@ -80,7 +76,6 @@
   </section>
   <section class="panel">
    <h2>5. Opening balances</h2>
-   <p class="muted">Enter balanced journal lines as JSON. Debits must equal credits. Use the account codes shown in the chart of accounts.</p>
    <form id="opening-form">
     <label>Opening date<input type="date" name="date" required></label>
     <label>Memo<input name="memo" value="Verified opening balances" required></label>
@@ -101,12 +96,10 @@
     <label>Linked ledger account code<input name="ledgerAccountCode" value="1010" pattern="[0-9A-Z_-]{4,16}" required></label>
     <button class="primary">Add bank account</button>
    </form>
-   <p class="muted">Keep full bank account numbers out of this system. Use only the last four digits for identification.</p>
    <div id="bank-list"></div>
   </section>
   <section class="panel">
    <h2>7. Import bank statement (CSV)</h2>
-   <p class="muted">CSV headers should include date and amount, or date with debit and credit columns. Optional headers: reference and description. Positive amounts are deposits; negative amounts are withdrawals.</p>
    <form id="import-form" class="grid">
     <label>Bank account<select name="bankAccountId" id="import-bank" required></select></label>
     <label>CSV file<input type="file" name="csv" accept=".csv,text/csv" required></label>
@@ -138,7 +131,6 @@
   </section>
   <section class="panel">
    <h2>11. Reverse a posted journal</h2>
-   <p class="muted">Reversals create a new opposite journal. The original journal remains unchanged. Use a clear reason and verify the reversal date belongs to an open accounting period.</p>
    <form id="reverse-form" class="grid">
     <label>Original journal ID<input name="journalId" required></label>
     <label>Reversal date<input name="date" type="date"></label>
@@ -173,7 +165,6 @@
   </section>
   <section class="panel">
    <h2>14. Google Drive, backups and restore</h2>
-   <p class="muted">Private Drive folder connection, manual JSON backup, daily scheduled backups and a create-only restore. Restore never overwrites or deletes existing business records.</p>
    <div class="grid two">
     <button id="drive-connect" class="quiet" type="button">Connect / verify Google Drive</button>
     <button id="drive-backup" class="primary" type="button">Create backup now</button>
@@ -190,7 +181,6 @@
     <label>Type RESTORE CREATE-ONLY to confirm<input name="confirmation" required autocomplete="off" placeholder="RESTORE CREATE-ONLY"></label>
     <button class="danger">Restore missing records from backup</button>
    </form>
-   <p class="muted">Restore is owner-only and create-only. Existing records are skipped; no existing document is replaced. Test restore uses a temporary isolated record and removes it after verification.</p>
   </section>
  </section>
  <div id="toast" role="status" aria-live="polite"></div>
