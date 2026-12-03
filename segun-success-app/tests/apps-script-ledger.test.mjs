@@ -58,3 +58,8 @@ test('Apps Script posting rejects missing costs, invalid settlement and unbalanc
   assert.throws(() => run(`build_('sales',{total:100,subtotal:100,paidAmount:100,paymentMethod:'unknown',costOfGoodsSold:0})`), /valid cash or bank payment method/);
   assert.throws(() => run(`build_('sales',{total:100,subtotal:90,taxAmount:5,paidAmount:0,costOfGoodsSold:0})`), /Subtotal plus tax must equal total/);
 });
+
+test('standard Apps Script chart includes the stock-gain account used by stock receipts', () => {
+  const exists = run(`ACCOUNTS.some(a => a[0] === '4200' && a[2] === 'income' && a[3] === 'credit')`);
+  assert.equal(exists, true);
+});
