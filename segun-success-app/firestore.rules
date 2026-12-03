@@ -10,30 +10,31 @@ service cloud.firestore {
   function isAccountant(){return activeUser() && role() in ['owner','manager','accountant'];}
   function isSales(){return activeUser() && role() in ['owner','manager','sales','cashier'];}
   function isInventory(){return activeUser() && role() in ['owner','manager','inventory','storekeeper'];}
+  function isBusinessStaff(){return activeUser() && role() in ['owner','manager','accountant','sales','cashier','inventory','storekeeper'];}
   function validAuditFields(){return request.resource.data.keys().hasAll(['createdAt','createdBy']) && request.resource.data.createdBy==request.auth.uid;}
   function noLedgerSystemFields(){return request.resource.data.get('ledgerStatus',null)==null && request.resource.data.get('ledgerJournalId',null)==null && request.resource.data.get('ledgerPeriod',null)==null && request.resource.data.get('ledgerError',null)==null && request.resource.data.get('postedAt',null)==null && request.resource.data.get('postedBy',null)==null;}
   function ledgerFieldsUnchanged(){return request.resource.data.get('ledgerStatus',null)==resource.data.get('ledgerStatus',null) && request.resource.data.get('ledgerJournalId',null)==resource.data.get('ledgerJournalId',null) && request.resource.data.get('ledgerPeriod',null)==resource.data.get('ledgerPeriod',null) && request.resource.data.get('ledgerError',null)==resource.data.get('ledgerError',null) && request.resource.data.get('postedAt',null)==resource.data.get('postedAt',null) && request.resource.data.get('postedBy',null)==resource.data.get('postedBy',null);}
   match /users/{uid}{
    allow read:if activeUser()&&(request.auth.uid==uid||isManager());
    allow create:if signedIn()&&request.auth.uid==uid&&request.resource.data.role=='customer'&&request.resource.data.keys().hasOnly(['displayName','email','role','active','createdAt']);
-   allow update:if isManager()&&!(resource.data.role=='owner'&&request.resource.data.role!='owner');
+   allow update:if (isOwner()&&!(resource.data.role=='owner'&&request.resource.data.role!='owner')) || (isManager()&&request.resource.data.role==resource.data.role&&request.resource.data.active==resource.data.active&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','phone','updatedAt','photoURL']));
    allow delete:if isOwner()&&resource.data.role!='owner';
   }
   match /products/{id}{allow read:if true;allow create,update:if isInventory();allow delete:if isOwner();}
   match /stock_movements/{id}{allow read:if isInventory()||isAccountant();allow create:if (isInventory()||isSales())&&validAuditFields()&&noLedgerSystemFields();allow update,delete:if false;}
-  match /customers/{id}{allow read:if activeUser();allow create,update:if isSales()||isManager();allow delete:if isOwner();}
-  match /suppliers/{id}{allow read:if activeUser();allow create,update:if isInventory()||isAccountant();allow delete:if isOwner();}
+  match /customers/{id}{allow read:if isSales()||isAccountant();allow create,update:if isSales()||isManager();allow delete:if isOwner();}
+  match /suppliers/{id}{allow read:if isInventory()||isAccountant();allow create,update:if isInventory()||isAccountant();allow delete:if isOwner();}
   match /sales/{id}{allow read:if isSales()||isAccountant();allow create:if isSales()&&validAuditFields()&&noLedgerSystemFields();allow update:if isManager()&&resource.data.status!='Posted'&&ledgerFieldsUnchanged();allow delete:if false;}
-  match /orders/{id}{allow read:if activeUser()||(resource.data.status=='Published');allow create:if signedIn()&&request.resource.data.status=='Pending';allow update:if isSales()||isManager();allow delete:if false;}
+  match /orders/{id}{allow read:if isManager()||isSales()||isInventory()||isAccountant()||(signedIn()&&resource.data.get('createdBy','')==request.auth.uid)||(resource.data.status=='Published');allow create:if signedIn()&&request.resource.data.status=='Pending'&&((request.resource.data.get('createdBy','')==request.auth.uid)||isSales()||isManager());allow update:if isSales()||isManager();allow delete:if false;}
   match /purchases/{id}{allow read:if isInventory()||isAccountant();allow create:if isInventory()&&validAuditFields()&&noLedgerSystemFields();allow update:if isManager()&&resource.data.status!='Posted'&&ledgerFieldsUnchanged();allow delete:if false;}
   match /expenses/{id}{allow read:if isAccountant()||isManager();allow create:if isAccountant()&&validAuditFields()&&noLedgerSystemFields();allow update:if isManager()&&resource.data.status!='Posted'&&ledgerFieldsUnchanged();allow delete:if false;}
   match /payments/{id}{allow read:if isAccountant()||isSales();allow create:if (isSales()||isAccountant())&&validAuditFields()&&noLedgerSystemFields();allow update,delete:if false;}
   match /journal_entries/{id}{allow read:if isAccountant();allow create,update,delete:if false;}
   match /audit_logs/{id}{allow read:if isAccountant();allow create:if activeUser()&&request.resource.data.actorUid==request.auth.uid;allow update,delete:if false;}
   match /audit_reports/{id}{allow read:if isAccountant();allow create:if isAccountant();allow update,delete:if false;}
-  match /production_records/{id}{allow read:if activeUser();allow create:if (isInventory()||isManager())&&validAuditFields()&&noLedgerSystemFields();allow update:if isManager()&&resource.data.status!='Posted'&&ledgerFieldsUnchanged();allow delete:if isOwner();}
-  match /deliveries/{id}{allow read:if activeUser();allow create,update:if isSales()||isManager();allow delete:if isOwner();}
-  match /uploaded_files/{id}{allow read:if activeUser();allow create:if activeUser()&&request.resource.data.createdBy==request.auth.uid;allow update,delete:if isManager();}
+  match /production_records/{id}{allow read:if isInventory()||isAccountant();allow create:if (isInventory()||isManager())&&validAuditFields()&&noLedgerSystemFields();allow update:if isManager()&&resource.data.status!='Posted'&&ledgerFieldsUnchanged();allow delete:if isOwner();}
+  match /deliveries/{id}{allow read:if isSales()||isManager()||(signedIn()&&resource.data.get('createdBy','')==request.auth.uid);allow create,update:if isSales()||isManager();allow delete:if isOwner();}
+  match /uploaded_files/{id}{allow read:if isAccountant()||isManager()||(signedIn()&&resource.data.createdBy==request.auth.uid);allow create:if activeUser()&&request.resource.data.createdBy==request.auth.uid;allow update,delete:if isManager();}
   match /settings/{id}{allow read:if activeUser();allow create,update:if isOwner();allow delete:if false;}
   match /refunds/{id}{allow read:if isSales()||isAccountant();allow create:if isManager()&&validAuditFields()&&noLedgerSystemFields();allow update,delete:if false;}
   match /supplier_returns/{id}{allow read:if isInventory()||isAccountant();allow create:if (isInventory()||isManager())&&validAuditFields()&&noLedgerSystemFields();allow update:if isManager()&&resource.data.status!='Posted'&&ledgerFieldsUnchanged();allow delete:if false;}
