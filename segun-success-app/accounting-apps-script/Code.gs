@@ -90,8 +90,8 @@ function dispatch_(a,p,u){
  case 'upload':return uploadDriveFile_(p,u);
  case 'createDriveBackup':return createDriveBackup_(u);
  case 'listDriveBackups':return listDriveBackups_(u);
- case 'restoreDriveBackup':return restoreDriveBackup_(p,u);
- case 'backupRestoreTest':return backupRestoreTest_(u);
+ case 'restoreDriveBackup':return withScriptLock_(()=>restoreDriveBackup_(p,u));
+ case 'backupRestoreTest':return withScriptLock_(()=>backupRestoreTest_(u));
  case 'auditBackupCollections':return auditBackupCollections_(u);
  default:throw new Error('Unsupported accounting action: '+a);
  }
@@ -159,10 +159,14 @@ function driveFolder_(){
 function driveStatus_(u){requireOwner_(u);const f=driveFolder_();return {connected:true,folderId:f.getId(),folderName:f.getName(),folderUrl:f.getUrl(),projectId:project_()};}
 function uploadDriveFile_(p,u){
  if(!['owner','manager','accountant'].includes(u.role))throw new Error('Your role cannot upload business documents.');
- const name=String(p.fileName||'').replaceAll('\\','_').replaceAll('/','_').replaceAll(':','_').replaceAll('*','_').replaceAll('?','_').replaceAll('"','_').replaceAll('<','_').replaceAll('>','_').replaceAll('|','_').trim().slice(0,180),mime=String(p.mimeType||'application/octet-stream'),data=String(p.data||'');
+ const name=String(p.fileName||'').replaceAll('\\','_').replaceAll('/','_').replaceAll(':','_').replaceAll('*','_').replaceAll('?','_').replaceAll('"','_').replaceAll('<','_').replaceAll('>','_').replaceAll('|','_').trim().slice(0,180),mime=String(p.mimeType||'').split(';')[0].trim().toLowerCase(),data=String(p.data||'');
+ const allowed=['image/jpeg','image/png','image/webp','application/pdf','text/plain','text/csv','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.openxmlformats-officedocument.presentationml.presentation'];
  if(!name||!data)throw new Error('Choose a file to upload.');
- if(data.length>11200000)throw new Error('File exceeds the 8 MB upload limit.');
- const bytes=Utilities.base64Decode(data),blob=Utilities.newBlob(bytes,mime,name),root=driveFolder_();
+ if(!allowed.includes(mime))throw new Error('This file type is not permitted. Upload a PDF, approved image, text/CSV, DOCX, XLSX or PPTX file.');
+ if(data.length>11200000||!/^[A-Za-z0-9+/]*={0,2}$/.test(data)||data.length%4!==0)throw new Error('File data is invalid or exceeds the 8 MB upload limit.');
+ let bytes;try{bytes=Utilities.base64Decode(data);}catch(e){throw new Error('The uploaded file data is not valid base64.');}
+ if(!bytes.length||bytes.length>8*1024*1024)throw new Error('File exceeds the 8 MB upload limit or is empty.');
+ const blob=Utilities.newBlob(bytes,mime,name),root=driveFolder_();
  const category=String(p.category||'Other').replace(/[^a-zA-Z0-9 _-]/g,'').slice(0,60)||'Other';
  const folders=root.getFoldersByName(category),folder=folders.hasNext()?folders.next():root.createFolder(category);
  const file=folder.createFile(blob);file.setDescription('Uploaded by '+u.email+' ('+u.uid+'); category: '+category);
@@ -202,11 +206,13 @@ function backupSnapshot_(collections){
  snapshot.collectionCounts=counts;
  return snapshot;
 }
+function sha256Hex_(value){return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,Utilities.newBlob(value,'text/plain').getBytes()).map(v=>('0'+(v&255).toString(16)).slice(-2)).join('');}
 function createDriveBackupCore_(u,kind){
  const folder=driveFolder_(),snapshot=backupSnapshot_(CFG.BACKUP_COLLECTIONS);
  snapshot.backupKind=kind||'manual';
  const stamp=Utilities.formatDate(new Date(),Session.getScriptTimeZone()||'Africa/Lagos','yyyyMMdd-HHmmss');
  const name='SEGUN-SUCCESS-FIRESTORE-'+stamp+'.json';
+ const unsignedJson=JSON.stringify(snapshot);snapshot.integrity={algorithm:'SHA-256',digest:sha256Hex_(unsignedJson)};
  const json=JSON.stringify(snapshot),byteCount=Utilities.newBlob(json).getBytes().length;
  if(byteCount>45*1024*1024)throw new Error('Backup exceeds the safe 45 MB Apps Script file limit. Export/archive large collections separately before retrying.');
  const file=folder.createFile(Utilities.newBlob(json,'application/json',name));
@@ -216,7 +222,7 @@ function createDriveBackupCore_(u,kind){
  fsCreate_('backups/'+file.getId(),meta);
  return {fileId:file.getId(),fileName:name,driveUrl:file.getUrl(),folderUrl:folder.getUrl(),totalDocuments:total,collectionCounts:snapshot.collectionCounts,createdAt:snapshot.createdAt};
 }
-function createDriveBackup_(u){requireOwner_(u);const result=createDriveBackupCore_(u,'manual');audit_(u,'drive_backup_created',result.fileId,{totalDocuments:result.totalDocuments});return result;}
+function createDriveBackup_(u){requireOwner_(u);return withScriptLock_(()=>{const result=createDriveBackupCore_(u,'manual');audit_(u,'drive_backup_created',result.fileId,{totalDocuments:result.totalDocuments});return result;});}
 function installScheduledTasks_(u){
  requireOwner_(u);
  installAccountingTrigger();
@@ -224,7 +230,7 @@ function installScheduledTasks_(u){
  const triggers=ScriptApp.getProjectTriggers().map(t=>({handler:t.getHandlerFunction(),eventType:String(t.getEventType())}));
  return {message:'Accounting posting and daily Drive backup triggers are installed.',triggers};
 }
-function createDailyDriveBackup(){const u={uid:'apps-script-daily-backup',email:'scheduled-backup',role:'owner'};const r=createDriveBackupCore_(u,'scheduled_daily');audit_(u,'drive_backup_created',r.fileId,{kind:'scheduled_daily',totalDocuments:r.totalDocuments});return r;}
+function createDailyDriveBackup(){return withScriptLock_(()=>{const u={uid:'apps-script-daily-backup',email:'scheduled-backup',role:'owner'};const r=createDriveBackupCore_(u,'scheduled_daily');audit_(u,'drive_backup_created',r.fileId,{kind:'scheduled_daily',totalDocuments:r.totalDocuments});return r;});}
 function installDailyBackupTrigger(){
  const existing=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='createDailyDriveBackup');
  if(!existing.length)ScriptApp.newTrigger('createDailyDriveBackup').timeBased().everyDays(1).atHour(2).create();
@@ -242,6 +248,7 @@ function readBackupFile_(fileId){
  if(f.getSize()>50*1024*1024)throw new Error('Backup is larger than the 50 MB safe restore limit.');
  const data=JSON.parse(f.getBlob().getDataAsString('UTF-8'));
  if(data.format!=='segun-success-firestore-backup'||data.version!==1||data.projectId!==project_()||!data.collections)throw new Error('Backup format or Firebase project does not match this application.');
+ if(data.integrity){if(data.integrity.algorithm!=='SHA-256'||typeof data.integrity.digest!=='string')throw new Error('Backup integrity metadata is invalid.');const supplied=data.integrity.digest;delete data.integrity;if(sha256Hex_(JSON.stringify(data))!==supplied)throw new Error('Backup integrity check failed. The file may be damaged or altered. Do not restore it.');data.integrityVerified=true;}else data.integrityVerified=false;
  return data;
 }
 function restoreSnapshotCreateOnly_(snapshot,allowedCollections){
