@@ -40,5 +40,17 @@
 </div>
 <dialog id="auth-dialog" class="auth-dialog"><form id="login-form" method="dialog"><div class="brand auth-brand"><div class="brand-mark">SS</div><div><strong>SEGUN SUCCESS</strong><small>BUSINESS MANAGEMENT</small></div></div><h2>Welcome back</h2><p>Sign in to manage your business workspace.</p><label>Email address<input type="email" id="login-email" autocomplete="username" required></label><label>Password<input type="password" id="login-password" autocomplete="current-password" required></label><button class="btn primary full" type="submit">Sign in</button><p class="muted small" id="auth-message">First-time setup: create your first administrator in Firebase Authentication, then assign the admin role in Firestore.</p></form></dialog>
 <div id="toast-region" class="toast-region" aria-live="polite"></div>
+<script>
+/* Reliable cancellation for every native business form dialog. */
+document.addEventListener('click', function(event) {
+  const button = event.target.closest('button');
+  if (!button || button.textContent.trim().toLowerCase() !== 'cancel') return;
+  const dialog = button.closest('dialog.modal');
+  if (!dialog) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (dialog.open) dialog.close('cancel');
+}, true);
+</script>
 <script type="module" src="src/app.js"></script>
 </body></html>
