@@ -4,9 +4,8 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
 const source = await readFile(new URL('../accounting-apps-script/Code.gs', import.meta.url), 'utf8');
-const context = vm.createContext({});
 function run(expression) {
-  return vm.runInContext(source + '\n' + expression, context);
+  return vm.runInContext(source + '\n' + expression, vm.createContext({}));
 }
 function balanced(journal) {
   assert.equal(journal.totalDebit, journal.totalCredit);
