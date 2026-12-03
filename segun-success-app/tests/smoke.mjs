@@ -8,3 +8,10 @@ assert.match(html, /manifest\.webmanifest/);
 assert.match(app, /DecompressionStream/);
 assert.match(rules, /allow update,delete:if false/);
 console.log('Static smoke checks passed.');
+
+assert.match(rules, /request\.resource\.data\.role==resource\.data\.role/);
+assert.match(rules, /request\.resource\.data\.active==resource\.data\.active/);
+assert.match(rules, /resource\.data\.get\('createdBy',''\)==request\.auth\.uid/);
+assert.match(rules, /match \/customers\/\{id\}\{allow read:if isSales\(\)\|\|isAccountant\(\)/);
+assert.match(rules, /match \/production_records\/\{id\}\{allow read:if isInventory\(\)\|\|isAccountant\(\)/);
+console.log('Security regression checks passed.');
