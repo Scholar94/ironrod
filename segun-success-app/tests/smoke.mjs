@@ -19,3 +19,17 @@ assert.match(rules, /match \/orders\/\{id\}\{allow read:if isManager\(\)\|\|isSa
 assert.doesNotMatch(rules, /resource\.data\.status=='Published'/);
 assert.match(rules, /match \/audit_reports\/\{id\}\{allow read:if isAccountant\(\);allow create,update,delete:if false;/);
 console.log('Security regression checks passed.');
+
+assert.match(rules, /function noUnverifiedPaymentClaim\(\)/);
+assert.match(rules, /function orderPaymentFieldsUnchanged\(\)/);
+assert.match(rules, /noUnverifiedPaymentClaim\(\)/);
+assert.match(rules, /orderPaymentFieldsUnchanged\(\)/);
+console.log('Online order payment-claim regression checks passed.');
+
+const appsScript = await readFile(new URL('../accounting-apps-script/Code.gs', import.meta.url), 'utf8');
+assert.match(appsScript, /const allowed=\['image\/jpeg','image\/png','image\/webp','application\/pdf','text\/plain','text\/csv'/);
+assert.match(appsScript, /bytes\.length>8\*1024\*1024/);
+assert.match(appsScript, /function sha256Hex_\(value\)/);
+assert.match(appsScript, /Backup integrity check failed/);
+assert.match(appsScript, /withScriptLock_\(\(\)=>createDriveBackupCore_/);
+console.log('Drive upload and backup integrity regression checks passed.');
