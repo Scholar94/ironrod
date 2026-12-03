@@ -8,6 +8,7 @@ This package adds a server-authoritative accounting layer and a separate finance
 - Automatic double-entry journals when a source document is marked exactly `status: "Posted"`.
 - Automatic postings for sales, purchases, expenses, payments, refunds, supplier returns, stock adjustments and block-production cost transfers.
 - Deterministic journal IDs to prevent duplicate journal posting when Firestore triggers retry.
+- Apps Script execution locking serializes sensitive posting, reversal, bank import/matching/reconciliation and accounting-period operations to reduce concurrent double-processing.
 - Append-only journal entries; direct client creation, editing and deletion are denied by Firestore rules.
 - Source documents record `ledgerStatus`, `ledgerJournalId`, `ledgerPeriod` and any posting error. The Finance Control Centre also provides a controlled **Post an approved transaction** action for existing completed/approved source records.
 - Opening balance journal, reversal journal and failed-posting retry.
@@ -34,6 +35,7 @@ This package adds a server-authoritative accounting layer and a separate finance
 | 4000 | Sales revenue | Income | Credit |
 | 4050 | Sales returns and allowances | Contra-income | Debit |
 | 4100 | Other income | Income | Credit |
+| 4200 | Stock gains and adjustments | Income | Credit |
 | 5000 | Cost of goods sold | Expense | Debit |
 | 6000 | Operating expenses | Expense | Debit |
 | 6100 | Stock losses | Expense | Debit |
