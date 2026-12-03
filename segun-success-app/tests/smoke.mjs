@@ -14,4 +14,8 @@ assert.match(rules, /request\.resource\.data\.active==resource\.data\.active/);
 assert.match(rules, /resource\.data\.get\('createdBy',''\)==request\.auth\.uid/);
 assert.match(rules, /match \/customers\/\{id\}\{allow read:if isSales\(\)\|\|isAccountant\(\)/);
 assert.match(rules, /match \/production_records\/\{id\}\{allow read:if isInventory\(\)\|\|isAccountant\(\)/);
+assert.match(rules, /function activeUser\(\)\{return signedIn\(\) && exists\(userPath\(\)\) && userDoc\(\)\.data\.active==true;/);
+assert.match(rules, /match \/orders\/\{id\}\{allow read:if isManager\(\)\|\|isSales\(\)\|\|isInventory\(\)\|\|isAccountant\(\)\|\|\(signedIn\(\)&&resource\.data\.get\('createdBy',''\)==request\.auth\.uid\);/);
+assert.doesNotMatch(rules, /resource\.data\.status=='Published'/);
+assert.match(rules, /match \/audit_reports\/\{id\}\{allow read:if isAccountant\(\);allow create,update,delete:if false;/);
 console.log('Security regression checks passed.');
