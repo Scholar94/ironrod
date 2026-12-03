@@ -14,7 +14,9 @@
 - Bank statement CSV import, duplicate detection, one-to-one automatic matching, audited manual matching, reconciliation reports and accounting-period controls.
 - Firestore rules deny browser-side journal creation/editing; ledger journals are written by trusted backend functions only.
 - Staff role changes are owner-controlled; manager updates cannot change a user's role or active state.
-- Customer-facing order reads are scoped to published orders or the creator; internal customer, supplier, production and file metadata reads are restricted to relevant staff roles.
+- Customer-facing order reads are scoped to the authenticated creator; order documents are not publicly readable even when their status is Published. Internal customer, supplier, production and file metadata reads are restricted to relevant staff roles.
+- Firestore staff access requires an existing `users/{uid}` profile with `active: true`; missing or false activation does not grant access.
+- Audit reports are read-only to clients; only trusted backend code using privileged server credentials can create or modify them.
 - Apps Script serializes sensitive posting, reversal, bank import/matching/reconciliation and period-control operations with a script lock.
 - Automated Node VM tests execute the Apps Script journal builders directly, covering sales, purchases, expenses, receipts/payments, refunds, supplier returns, stock movements and production variance.
 - GitHub Pages deployment workflow is included.
