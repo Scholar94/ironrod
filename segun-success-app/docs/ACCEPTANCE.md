@@ -34,7 +34,10 @@
 - Bank CSV import, duplicate rows, unique/ambiguous matches, manual match audit trail, outstanding items and statement opening/closing variance.
 - Accounting period closing, blocked pending postings, required reviewed reconciliations for each active bank account, owner-only reopening and retry after reopening.
 - Audit warnings against known test fixtures.
-- Drive upload allow-list, 8 MB limit, invalid/expired token rejection, inactive-role rejection and private access.
+- Online order lifecycle: customer order creation, customer-only order visibility, staff workflow updates, payment-field immutability and explicit payment confirmation from a trusted provider/backend.
+- Report totals against known balanced journal fixtures, date boundaries, trial balance, period profit, balance sheet and cash/bank movement; verify CSV export contents, print layout and empty-report behaviour.
+- Drive upload allow-list, actual decoded 8 MB limit, malformed base64 rejection, invalid/expired token rejection, inactive-role rejection and private access.
+- New backup SHA-256 integrity verification, legacy-backup handling, create/restore locking and restore rejection when a checksummed file is modified.
 - Daily backup trigger, backup file integrity, restore into a test project, and reconciliation after restore.
 - Apps Script CORS behaviour on Android, iOS and desktop.
 - PWA installation over HTTPS.
@@ -45,9 +48,9 @@
 - The new Firestore rules and Apps Script changes must be deployed to their respective live services before the protections and serialization changes take effect. The GitHub Pages workflow does not deploy Apps Script or Firebase rules.
 - Static security regression checks and Apps Script journal-builder unit tests do not replace Firebase Emulator or live role-account testing.
 
-- Server-authoritative public checkout and payment gateway integration.
+- Server-authoritative public checkout and payment gateway integration. Firestore now blocks client-side payment-status/paid-amount claims on order creation and blocks client edits to payment confirmation fields; this is a protective restriction, not a payment integration.
 - Live posting and reconciliation are not accepted until the Firebase Cloud Functions backend is deployed and tested against the business's actual Firestore document schema.
-- The current financial report set is not a complete indirect cash-flow statement, statutory tax return or certified set of accrual accounts.
+- The current financial report set is not a complete indirect cash-flow statement, statutory tax return or certified set of accrual accounts. CSV and print presentation still require browser-level acceptance checks against known fixtures.
 - Full bank-feed integration, automatic statement retrieval and bank-side API verification.
 - Full role invitation and staff lifecycle administration.
 - Verified point-in-time disaster recovery including nested Firestore subcollections.
