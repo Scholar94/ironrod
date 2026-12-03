@@ -31,5 +31,5 @@ assert.match(appsScript, /const allowed=\['image\/jpeg','image\/png','image\/web
 assert.match(appsScript, /bytes\.length>8\*1024\*1024/);
 assert.match(appsScript, /function sha256Hex_\(value\)/);
 assert.match(appsScript, /Backup integrity check failed/);
-assert.match(appsScript, /withScriptLock_\(\(\)=>createDriveBackupCore_/);
+assert.match(appsScript, /function createDriveBackup_\(u\)[\\s\\S]*?withScriptLock_/);
 console.log('Drive upload and backup integrity regression checks passed.');
