@@ -13,11 +13,16 @@
 - Finance Control Centre UI, controlled posting of approved existing source transactions, standard chart of accounts, server-side double-entry posting functions, reversal and opening-balance journals, cumulative trial balance, period income statement, balance sheet and cash/bank movement summary.
 - Bank statement CSV import, duplicate detection, one-to-one automatic matching, audited manual matching, reconciliation reports and accounting-period controls.
 - Firestore rules deny browser-side journal creation/editing; ledger journals are written by trusted backend functions only.
+- Staff role changes are owner-controlled; manager updates cannot change a user's role or active state.
+- Customer-facing order reads are scoped to published orders or the creator; internal customer, supplier, production and file metadata reads are restricted to relevant staff roles.
+- Apps Script serializes sensitive posting, reversal, bank import/matching/reconciliation and period-control operations with a script lock.
+- Automated Node VM tests execute the Apps Script journal builders directly, covering sales, purchases, expenses, receipts/payments, refunds, supplier returns, stock movements and production variance.
 - GitHub Pages deployment workflow is included.
 
 ## Must be tested after configuration
 
-- Owner sign-in/out and all role boundaries.
+- Owner sign-in/out and all role boundaries, including attempts by a manager to promote their own account or change another user's role.
+- Customer isolation: a customer must not read another customer's orders, internal customer records, supplier records, production records or private file metadata.
 - Unauthorised access to financial collections is denied.
 - Product/customer/supplier/expense workflows.
 - POS stock validation, concurrent sales and duplicate retries.
@@ -34,6 +39,9 @@
 - Firestore and Apps Script quotas.
 
 ## Not production-accepted / still requires further implementation or independent verification
+
+- The new Firestore rules and Apps Script changes must be deployed to their respective live services before the protections and serialization changes take effect. The GitHub Pages workflow does not deploy Apps Script or Firebase rules.
+- Static security regression checks and Apps Script journal-builder unit tests do not replace Firebase Emulator or live role-account testing.
 
 - Server-authoritative public checkout and payment gateway integration.
 - Live posting and reconciliation are not accepted until the Firebase Cloud Functions backend is deployed and tested against the business's actual Firestore document schema.
