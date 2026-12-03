@@ -19,11 +19,11 @@ service cloud.firestore {
   function ledgerFieldsUnchanged(){return request.resource.data.get('ledgerStatus',null)==resource.data.get('ledgerStatus',null) && request.resource.data.get('ledgerJournalId',null)==resource.data.get('ledgerJournalId',null) && request.resource.data.get('ledgerPeriod',null)==resource.data.get('ledgerPeriod',null) && request.resource.data.get('ledgerError',null)==resource.data.get('ledgerError',null) && request.resource.data.get('postedAt',null)==resource.data.get('postedAt',null) && request.resource.data.get('postedBy',null)==resource.data.get('postedBy',null);}
   match /users/{uid}{
    allow read:if activeUser()&&(request.auth.uid==uid||isManager());
-   allow create:if signedIn()&&request.auth.uid==uid&&request.resource.data.role=='customer'&&request.resource.data.keys().hasOnly(['displayName','email','role','active','createdAt']);
+   allow create:if (signedIn()&&request.auth.uid==uid&&request.resource.data.role=='customer'&&request.resource.data.keys().hasOnly(['displayName','email','role','active','createdAt']))||isOwner();
    allow update:if (isOwner()&&!(resource.data.role=='owner'&&request.resource.data.role!='owner')) || (isManager()&&request.resource.data.role==resource.data.role&&request.resource.data.active==resource.data.active&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','phone','updatedAt','photoURL']));
    allow delete:if isOwner()&&resource.data.role!='owner';
   }
-  match /products/{id}{allow read:if true;allow create,update:if isInventory();allow delete:if isOwner();}
+  match /products/{id}{allow read:if true;allow create:if isInventory();allow update:if isInventory()||(isSales()&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantity','updatedAt','updatedBy'])&&request.resource.data.quantity>=0);allow delete:if isOwner();}
   match /stock_movements/{id}{allow read:if isInventory()||isAccountant();allow create:if (isInventory()||isSales())&&validAuditFields()&&noLedgerSystemFields();allow update,delete:if false;}
   match /customers/{id}{allow read:if isSales()||isAccountant();allow create,update:if isSales()||isManager();allow delete:if isOwner();}
   match /suppliers/{id}{allow read:if isInventory()||isAccountant();allow create,update:if isInventory()||isAccountant();allow delete:if isOwner();}
@@ -48,6 +48,8 @@ service cloud.firestore {
   match /accounting_periods/{id}{allow read:if isAccountant();allow create,update,delete:if false;}
   match /bank_match_index/{id}{allow read,write:if false;}
   match /notifications/{id}{allow read:if activeUser()&&resource.data.userId==request.auth.uid;allow create:if isManager();allow update:if activeUser()&&resource.data.userId==request.auth.uid;allow delete:if false;}
+  match /enquiries/{id}{allow read:if isManager()||isSales()||(signedIn()&&resource.data.get('createdBy','')==request.auth.uid);allow create:if signedIn()&&validAuditFields();allow update:if isManager()||isSales();allow delete:if isOwner();}
+  match /staff_records/{id}{allow read,create,update:if isManager();allow delete:if isOwner();}
   match /backups/{id}{allow read,create:if isOwner();allow update,delete:if false;}
   match /{document=**}{allow read,write:if false;}
  }

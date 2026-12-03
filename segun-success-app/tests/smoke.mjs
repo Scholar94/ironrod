@@ -37,3 +37,13 @@ console.log('Drive upload and backup integrity regression checks passed.');
 assert.match(appsScript, /function processPendingLedger\(\)\{return withScriptLock_/);
 assert.match(appsScript, /integrityDigest:snapshot\.integrity\.digest/);
 console.log('Scheduled posting serialization and backup evidence checks passed.');
+
+const financeHtml = await readFile(new URL('../finance.html', import.meta.url), 'utf8');
+const financeJs = await readFile(new URL('../src/finance.js', import.meta.url), 'utf8');
+assert.doesNotMatch(financeHtml, /\\n/);
+assert.doesNotMatch(financeJs, /\bconfirm\(/);
+assert.match(rules, /match \/enquiries\/\{id\}/);
+assert.match(rules, /match \/staff_records\/\{id\}/);
+assert.match(rules, /isSales\(\)&&request\.resource\.data\.diff\(resource\.data\)\.affectedKeys\(\)\.hasOnly\(\['quantity','updatedAt','updatedBy'\]\)/);
+console.log('Finance console and extended Firestore rules checks passed.');
+

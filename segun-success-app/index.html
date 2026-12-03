@@ -33,12 +33,31 @@
 <div class="sidebar-bottom"><span class="status-dot"></span><span id="connection-label">Checking connection…</span><button id="logout-btn" class="text-button">Sign out</button></div>
 </aside>
 <main class="main-area">
-<header class="topbar"><button class="icon-button mobile-menu" id="menu-toggle" aria-label="Open menu">☰</button><div><div class="eyebrow" id="page-eyebrow">BUSINESS WORKSPACE</div><h1 id="page-title">Overview</h1></div><div class="top-actions"><a class="finance-shortcut" href="finance.html">Accounting Control Centre</a><span class="today" id="today-label"></span><button class="icon-button" id="theme-toggle" aria-label="Toggle theme">◐</button><div class="user-chip"><div class="avatar">SS</div><div><strong id="user-name">Administrator</strong><small id="user-role">Business owner</small></div></div></div></header>
+<header class="topbar"><button class="icon-button mobile-menu" id="menu-toggle" aria-label="Open menu">☰</button><div><div class="eyebrow" id="page-eyebrow">BUSINESS WORKSPACE</div><h1 id="page-title">Overview</h1></div><div class="top-actions"><button class="btn small hidden" id="install-pwa-btn" type="button">Install app</button><a class="finance-shortcut" href="finance.html" id="finance-link">Accounting Control Centre</a><span class="today" id="today-label"></span><button class="icon-button notif-trigger" id="notif-toggle" aria-label="Notifications">🔔<span class="notif-count hidden" id="notif-count">0</span></button><button class="icon-button" id="theme-toggle" aria-label="Toggle theme">◐</button><div class="user-chip"><div class="avatar" id="user-avatar">SS</div><div><strong id="user-name">Administrator</strong><small id="user-role">Business owner</small></div></div></div></header>
 <section class="content" id="page-content" aria-live="polite"></section>
 <footer>SEGUN SUCCESS BLOCK AND CEMENT AND IRON RODS <span>Business Suite • Secure operations</span></footer>
 </main>
 </div>
-<dialog id="auth-dialog" class="auth-dialog"><form id="login-form" method="dialog"><div class="brand auth-brand"><div class="brand-mark">SS</div><div><strong>SEGUN SUCCESS</strong><small>BUSINESS MANAGEMENT</small></div></div><h2>Welcome back</h2><p>Sign in to manage your business workspace.</p><label>Email address<input type="email" id="login-email" autocomplete="username" required></label><label>Password<input type="password" id="login-password" autocomplete="current-password" required></label><button class="btn primary full" type="submit">Sign in</button><p class="muted small" id="auth-message">First-time setup: create your first administrator in Firebase Authentication, then assign the admin role in Firestore.</p></form></dialog>
+<dialog id="auth-dialog" class="auth-dialog">
+<form id="login-form" method="dialog">
+<div class="brand auth-brand"><div class="brand-mark">SS</div><div><strong>SEGUN SUCCESS</strong><small>BUSINESS MANAGEMENT &amp; STORE</small></div></div>
+<div class="auth-tabs" role="tablist">
+<button type="button" class="auth-tab active" data-auth-mode="login">Sign in</button>
+<button type="button" class="auth-tab" data-auth-mode="register">Customer sign-up</button>
+</div>
+<h2 id="auth-heading">Welcome back</h2>
+<p id="auth-subtext">Sign in to manage your business workspace or track orders.</p>
+<label id="auth-name-wrap" class="hidden">Full name<input type="text" id="reg-name" autocomplete="name" placeholder="Your full name"></label>
+<label>Email address<input type="email" id="login-email" autocomplete="username" required></label>
+<label>Password<input type="password" id="login-password" autocomplete="current-password" required minlength="6"></label>
+<button class="btn primary full" id="auth-submit-btn" type="submit" style="margin-top:16px">Sign in</button>
+<div class="auth-links">
+<button type="button" class="text-link" id="forgot-password-btn">Forgot password?</button>
+<button type="button" class="text-link" id="browse-store-btn">Browse online store →</button>
+</div>
+<p class="muted small" id="auth-message">Staff accounts require an administrator-assigned profile in Firestore. Customers can register directly above.</p>
+</form>
+</dialog>
 <div id="toast-region" class="toast-region" aria-live="polite"></div>
 <script>
 /* Reliable cancellation for every native business form dialog. */
