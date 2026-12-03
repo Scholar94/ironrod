@@ -3,9 +3,9 @@
 ## What is included
 
 - `backend/Backup.gs` snapshots the configured top-level Firestore collections to a private JSON file in the business owner's Drive.
-- A daily Apps Script trigger can run the backup automatically.
+- A daily Apps Script trigger can run the backup automatically. The active Finance Control Centre gateway stores snapshots in the configured private Drive folder and serializes backup/restore work with its Apps Script script lock.
 - Each backup records its project ID, timestamp, document count and SHA-256 digest in the Drive file description/log.
-- `restoreBackupCreateOnly(fileId)` is a deliberately conservative restore. It creates documents only when the document ID does not already exist. It never overwrites a current record.
+- The active gateway's `restoreDriveBackup` is a deliberately conservative restore. It creates documents only when the document ID does not already exist. It never overwrites a current record. New snapshots include a SHA-256 integrity digest, which is verified before restore. Older version-1 snapshots without a digest remain identifiable as legacy and do not have cryptographic integrity verification.
 
 ## One-time configuration
 
@@ -34,10 +34,11 @@ The create-only restore does not replace changed documents or delete records cre
 
 ## Important coverage and free-tier limitations
 
-- Only the explicit top-level collections listed in `BACKUP_COLLECTIONS` are included. Firestore subcollections are not recursively exported by this script.
-- This is a logical JSON snapshot, not a managed Firestore export or a transactional point-in-time snapshot. Writes occurring during a backup can make the snapshot span slightly different moments.
+- Only the explicit top-level collections listed in `BACKUP_COLLECTIONS` are included. Firestore subcollections are not recursively exported by this script. Firebase Authentication users/passwords and Drive binary file contents are not included; uploaded-file metadata may be backed up, but the actual files remain in Drive.
+- This is a logical JSON snapshot, not a managed Firestore export or a transactional point-in-time snapshot. The script lock serializes operations that use this gateway's lock, but does not stop direct client Firestore writes or other external services. Writes occurring during a backup can make the snapshot span slightly different moments.
 - Google Apps Script and Firestore quotas apply. Large databases may exceed Apps Script execution time or URL-fetch limits. Run a small test first and monitor execution history.
 - Drive backups are private by default. Do not share the Backups folder publicly.
 - Keep at least one separate copy of important backups in a second secure location.
 - A successful trigger installation is not proof that a backup completed. Review the Drive folder and Apps Script execution history regularly.
+- New uploads are restricted to an allow-list of image, PDF, text/CSV, DOCX, XLSX and PPTX MIME types. The gateway validates base64 input and enforces an actual decoded size limit of 8 MB. Drive files are stored in the owner's Drive and are not automatically public.
 - No SMS, WhatsApp or paid cloud service is required by this backup utility. Provider quotas and policies may change.
